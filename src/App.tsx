@@ -27,13 +27,9 @@ const ALLYO_ORG: Organization = {
 }
 
 function OpsLoginScreen() {
-  const { googleClientId, loginWithPassword, loginWithGoogle, sendOtp, verifyOtp } = useAuth()
-  const [mode, setMode] = useState<'password' | 'otp'>('password')
+  const { googleClientId, loginWithPassword, loginWithGoogle } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [code, setCode] = useState('')
-  const [otpSent, setOtpSent] = useState(false)
-  const [debugCode, setDebugCode] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -64,36 +60,6 @@ function OpsLoginScreen() {
     }
   }
 
-  const handleSendOtp = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!email.trim() || busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await sendOtp(email)
-      if (res.debugCode) setDebugCode(res.debugCode)
-      setOtpSent(true)
-    } catch (err: any) {
-      setError(err?.response?.data?.error || err?.message || 'Erro ao enviar código.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (code.trim().length !== 6 || busy) return
-    setBusy(true)
-    setError(null)
-    try {
-      await verifyOtp(email, code)
-    } catch (err: any) {
-      setError(err?.response?.data?.error || err?.message || 'Código inválido ou acesso não autorizado.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <div className="min-h-screen flex items-center justify-center bg-zinc-50 px-4">
       <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-8 shadow-sm">
@@ -112,123 +78,40 @@ function OpsLoginScreen() {
           onCredential={(cred) => void handleGoogleCredential(cred)}
         />
 
-        <div className="relative my-5 flex items-center justify-center">
-          <span className="w-full border-t border-zinc-200" />
-          <span className="bg-white px-2.5 text-[11px] text-zinc-400">ou</span>
-          <span className="w-full border-t border-zinc-200" />
-        </div>
-
-        {mode === 'password' ? (
-          <form onSubmit={handlePasswordLogin} className="space-y-3.5">
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">E-mail operacional</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="nome@allyo.com.br"
-                autoComplete="email"
-                className="w-full h-10 rounded-lg border border-zinc-300 px-3 text-sm focus:outline-none focus:border-zinc-900"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Senha</label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Digite sua senha"
-                autoComplete="current-password"
-                className="w-full h-10 rounded-lg border border-zinc-300 px-3 text-sm focus:outline-none focus:border-zinc-900"
-              />
-            </div>
-            {error && <p className="text-xs text-red-600">{error}</p>}
-            <button
-              type="submit"
-              disabled={busy || !email.trim() || !password}
-              className="w-full h-10 rounded-full bg-[#1c3d32] text-white text-sm font-medium hover:bg-[#152f26] disabled:opacity-50"
-            >
-              {busy ? 'Entrando...' : 'Entrar'}
-            </button>
-            <button
-              type="button"
-              onClick={() => { setMode('otp'); setOtpSent(false); setError(null) }}
-              className="w-full text-xs text-zinc-500 hover:text-zinc-900 pt-1"
-            >
-              Entrar com código por e-mail (OTP)
-            </button>
-          </form>
-        ) : !otpSent ? (
-          <form onSubmit={handleSendOtp} className="space-y-3.5">
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">E-mail operacional</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="nome@allyo.com.br"
-                className="w-full h-10 rounded-lg border border-zinc-300 px-3 text-sm focus:outline-none focus:border-zinc-900"
-              />
-            </div>
-            {error && <p className="text-xs text-red-600">{error}</p>}
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full h-10 rounded-full bg-[#1c3d32] text-white text-sm font-medium hover:bg-[#152f26] disabled:opacity-50"
-            >
-              {busy ? 'Enviando código...' : 'Enviar código OTP'}
-            </button>
-            <button
-              type="button"
-              onClick={() => { setMode('password'); setError(null) }}
-              className="w-full text-xs text-zinc-500 hover:text-zinc-900 pt-1"
-            >
-              Voltar para e-mail e senha
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={handleVerifyOtp} className="space-y-3.5">
-            <p className="text-xs text-zinc-600">
-              Enviamos um código de 6 dígitos para <strong>{email}</strong>.
-            </p>
-            {debugCode && (
-              <p className="text-xs rounded-md bg-emerald-50 text-emerald-800 px-3 py-1.5">
-                Código dev: <strong>{debugCode}</strong>
-              </p>
-            )}
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Código OTP</label>
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                required
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="000000"
-                className="w-full h-10 rounded-lg border border-zinc-300 px-3 text-center tracking-[0.35em] text-base font-semibold focus:outline-none focus:border-zinc-900"
-              />
-            </div>
-            {error && <p className="text-xs text-red-600">{error}</p>}
-            <button
-              type="submit"
-              disabled={busy || code.length !== 6}
-              className="w-full h-10 rounded-full bg-[#1c3d32] text-white text-sm font-medium hover:bg-[#152f26] disabled:opacity-50"
-            >
-              {busy ? 'Verificando...' : 'Entrar no painel'}
-            </button>
-            <button
-              type="button"
-              onClick={() => { setOtpSent(false); setCode(''); setError(null) }}
-              className="w-full text-xs text-zinc-500 hover:text-zinc-900"
-            >
-              Usar outro e-mail
-            </button>
-          </form>
-        )}
+        <form onSubmit={handlePasswordLogin} className="space-y-3.5">
+          <div>
+            <label className="block text-xs font-medium text-zinc-700 mb-1.5">E-mail operacional</label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="nome@allyo.com.br"
+              autoComplete="email"
+              className="w-full h-10 rounded-lg border border-zinc-300 px-3 text-sm focus:outline-none focus:border-zinc-900"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-zinc-700 mb-1.5">Senha</label>
+            <input
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Digite sua senha"
+              autoComplete="current-password"
+              className="w-full h-10 rounded-lg border border-zinc-300 px-3 text-sm focus:outline-none focus:border-zinc-900"
+            />
+          </div>
+          {error && <p className="text-xs text-red-600">{error}</p>}
+          <button
+            type="submit"
+            disabled={busy || !email.trim() || !password}
+            className="w-full h-10 rounded-full bg-[#1c3d32] text-white text-sm font-medium hover:bg-[#152f26] disabled:opacity-50"
+          >
+            {busy ? 'Entrando...' : 'Entrar'}
+          </button>
+        </form>
       </div>
     </div>
   )

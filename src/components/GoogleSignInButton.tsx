@@ -82,26 +82,19 @@ export function GoogleSignInButton({
     }
   }, [clientId, text])
 
-  if (!clientId) {
-    return (
-      <button
-        type="button"
-        disabled
-        title="Configure GOOGLE_CLIENT_ID no servidor para ativar o login com Google"
-        className="w-full h-10 rounded-full border border-zinc-200 bg-zinc-50 text-zinc-400 text-xs font-medium flex items-center justify-center gap-2 cursor-not-allowed"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-          <path fill="#9ca3af" d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.38-1.41 4.05-5.27 4.05-3.17 0-5.76-2.62-5.76-5.85s2.59-5.85 5.76-5.85c1.81 0 3.02.77 3.71 1.43l2.53-2.44C16.79 3.92 14.69 3 12.17 3 7.1 3 3 7.1 3 12.28s4.1 9.28 9.17 9.28c5.29 0 8.8-3.72 8.8-8.96 0-.6-.06-1.06-.14-1.5z" />
-        </svg>
-        <span>Continuar com Google (configure GOOGLE_CLIENT_ID)</span>
-      </button>
-    )
-  }
+  if (!clientId) return null
 
   return (
-    <div
-      ref={containerRef}
-      style={{ width: '100%', minHeight: 40, opacity: disabled ? 0.5 : 1, pointerEvents: disabled ? 'none' : 'auto' }}
-    />
+    <div style={{ width: '100%' }}>
+      <div
+        ref={containerRef}
+        style={{ width: '100%', minHeight: 40, opacity: disabled ? 0.5 : 1, pointerEvents: disabled ? 'none' : 'auto' }}
+      />
+      <div className="relative my-5 flex items-center justify-center">
+        <span className="w-full border-t border-zinc-200" />
+        <span className="bg-white px-2.5 text-[11px] text-zinc-400">ou</span>
+        <span className="w-full border-t border-zinc-200" />
+      </div>
+    </div>
   )
 }
