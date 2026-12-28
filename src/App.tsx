@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { BrowserRouter, useSearchParams } from 'react-router-dom'
 import {
   BarChart3,
   BookOpen,
@@ -119,17 +120,29 @@ function OpsLoginScreen() {
 
 function OpsShell() {
   const { user, loading, logout } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [activeView, setActiveView] = useState<string>(() => {
-    const hash = window.location.hash.replace(/^#/, '')
-    return hash || 'overview'
+    const fromQuery = new URLSearchParams(window.location.search).get('view')
+    const fromHash = window.location.hash.replace(/^#/, '')
+    return fromQuery || fromHash || 'overview'
   })
 
   useEffect(() => {
+    const viewParam = searchParams.get('view')
+    if (viewParam && viewParam !== activeView) {
+      setActiveView(viewParam)
+    }
+  }, [activeView, searchParams])
+
+  useEffect(() => {
     const handleNavigate = (event: Event) => {
-      const detail = (event as CustomEvent<{ view?: string }>).detail
+      const detail = (event as CustomEvent<{ view?: string; taskId?: string }>).detail
       if (detail?.view) {
         setActiveView(detail.view)
-        window.location.hash = detail.view
+        const next = new URLSearchParams(searchParams)
+        next.set('view', detail.view)
+        if (detail.taskId) next.set('taskId', detail.taskId)
+        setSearchParams(next)
       }
     }
     const handleHash = () => {
@@ -142,11 +155,11 @@ function OpsShell() {
       window.removeEventListener('allyo:navigate', handleNavigate)
       window.removeEventListener('hashchange', handleHash)
     }
-  }, [])
+  }, [searchParams, setSearchParams])
 
   const selectView = (view: string) => {
     setActiveView(view)
-    window.location.hash = view
+    setSearchParams({ view })
   }
 
   if (loading) {
@@ -266,10 +279,12 @@ function OpsShell() {
 
 export default function App() {
   return (
-    <ToastProvider>
-      <AuthProvider>
-        <OpsShell />
-      </AuthProvider>
-    </ToastProvider>
+    <BrowserRouter>
+      <ToastProvider>
+        <AuthProvider>
+          <OpsShell />
+        </AuthProvider>
+      </ToastProvider>
+    </BrowserRouter>
   )
 }
