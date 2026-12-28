@@ -17,6 +17,9 @@ interface AuthContextValue {
   user: OpsUser | null
   loading: boolean
   isAuthenticated: boolean
+  googleClientId: string | null
+  loginWithPassword: (email: string, password: string) => Promise<void>
+  loginWithGoogle: (credential: string) => Promise<void>
   sendOtp: (email: string) => Promise<{ debugCode?: string }>
   verifyOtp: (email: string, code: string) => Promise<void>
   logout: () => void
@@ -31,6 +34,15 @@ const ALLOWED_OPS_ROLES = new Set(['ADMIN', 'OPERATOR', 'CREATIVE_LEAD', 'OWNER'
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<OpsUser | null>(null)
   const [loading, setLoading] = useState(true)
+  const [googleClientId, setGoogleClientId] = useState<string | null>(
+    (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() || null,
+  )
+
+  useEffect(() => {
+    api.get('/auth/providers').then(({ data }) => {
+      if (data?.googleClientId) setGoogleClientId(data.googleClientId)
+    }).catch(() => {})
+  }, [])
 
   const logout = useCallback(() => {
     clearOpsToken()
@@ -68,6 +80,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => socketService.disconnect()
   }, [refreshUser])
 
+  const loginWithPassword = async (email: string, password: string) => {
+    const { data } = await api.post('/auth/login', {
+      email: email.trim().toLowerCase(),
+      password,
+    })
+    const loggedUser = data?.user as OpsUser | undefined
+    if (!loggedUser || !ALLOWED_OPS_ROLES.has(String(loggedUser.role || '').toUpperCase())) {
+      throw new Error('Acesso restrito ao time operacional da Allyo.')
+    }
+    if (data?.token) setOpsToken(data.token)
+    setUser(loggedUser)
+    socketService.connect()
+  }
+
+  const loginWithGoogle = async (credential: string) => {
+    const { data } = await api.post('/auth/google', { credential, allowSignup: false })
+    const loggedUser = data?.user as OpsUser | undefined
+    if (!loggedUser || !ALLOWED_OPS_ROLES.has(String(loggedUser.role || '').toUpperCase())) {
+      throw new Error('Acesso restrito ao time operacional da Allyo.')
+    }
+    if (data?.token) setOpsToken(data.token)
+    setUser(loggedUser)
+    socketService.connect()
+  }
+
   const sendOtp = async (email: string) => {
     const { data } = await api.post('/auth/otp/send', { identity: email.trim().toLowerCase() })
     return { debugCode: data?.debugCode as string | undefined }
@@ -98,6 +135,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         loading,
         isAuthenticated: Boolean(user),
+        googleClientId,
+        loginWithPassword,
+        loginWithGoogle,
         sendOtp,
         verifyOtp,
         logout,

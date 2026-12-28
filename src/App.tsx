@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ToastProvider } from './context/ToastContext'
+import { GoogleSignInButton } from './components/GoogleSignInButton'
 import AllyoDashboard from './modules/dashboard/components/AllyoDashboard'
 import type { Organization } from './types'
 
@@ -26,15 +27,44 @@ const ALLYO_ORG: Organization = {
 }
 
 function OpsLoginScreen() {
-  const { sendOtp, verifyOtp } = useAuth()
+  const { googleClientId, loginWithPassword, loginWithGoogle, sendOtp, verifyOtp } = useAuth()
+  const [mode, setMode] = useState<'password' | 'otp'>('password')
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
-  const [step, setStep] = useState<'email' | 'otp'>('email')
+  const [otpSent, setOtpSent] = useState(false)
   const [debugCode, setDebugCode] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const handleSend = async (e: React.FormEvent) => {
+  const handlePasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!email.trim() || !password || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await loginWithPassword(email, password)
+    } catch (err: any) {
+      setError(err?.response?.data?.error || err?.message || 'E-mail ou senha incorretos.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleGoogleCredential = async (credential: string) => {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await loginWithGoogle(credential)
+    } catch (err: any) {
+      setError(err?.response?.data?.error || err?.message || 'Não foi possível entrar com o Google.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!email.trim() || busy) return
     setBusy(true)
@@ -42,7 +72,7 @@ function OpsLoginScreen() {
     try {
       const res = await sendOtp(email)
       if (res.debugCode) setDebugCode(res.debugCode)
-      setStep('otp')
+      setOtpSent(true)
     } catch (err: any) {
       setError(err?.response?.data?.error || err?.message || 'Erro ao enviar código.')
     } finally {
@@ -50,7 +80,7 @@ function OpsLoginScreen() {
     }
   }
 
-  const handleVerify = async (e: React.FormEvent) => {
+  const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault()
     if (code.trim().length !== 6 || busy) return
     setBusy(true)
@@ -75,8 +105,63 @@ function OpsLoginScreen() {
           </div>
         </div>
 
-        {step === 'email' ? (
-          <form onSubmit={handleSend} className="space-y-4">
+        <GoogleSignInButton
+          clientId={googleClientId}
+          text="continue_with"
+          disabled={busy}
+          onCredential={(cred) => void handleGoogleCredential(cred)}
+        />
+
+        <div className="relative my-5 flex items-center justify-center">
+          <span className="w-full border-t border-zinc-200" />
+          <span className="bg-white px-2.5 text-[11px] text-zinc-400">ou</span>
+          <span className="w-full border-t border-zinc-200" />
+        </div>
+
+        {mode === 'password' ? (
+          <form onSubmit={handlePasswordLogin} className="space-y-3.5">
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">E-mail operacional</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="nome@allyo.com.br"
+                autoComplete="email"
+                className="w-full h-10 rounded-lg border border-zinc-300 px-3 text-sm focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Senha</label>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Digite sua senha"
+                autoComplete="current-password"
+                className="w-full h-10 rounded-lg border border-zinc-300 px-3 text-sm focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+            {error && <p className="text-xs text-red-600">{error}</p>}
+            <button
+              type="submit"
+              disabled={busy || !email.trim() || !password}
+              className="w-full h-10 rounded-full bg-[#1c3d32] text-white text-sm font-medium hover:bg-[#152f26] disabled:opacity-50"
+            >
+              {busy ? 'Entrando...' : 'Entrar'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setMode('otp'); setOtpSent(false); setError(null) }}
+              className="w-full text-xs text-zinc-500 hover:text-zinc-900 pt-1"
+            >
+              Entrar com código por e-mail (OTP)
+            </button>
+          </form>
+        ) : !otpSent ? (
+          <form onSubmit={handleSendOtp} className="space-y-3.5">
             <div>
               <label className="block text-xs font-medium text-zinc-700 mb-1.5">E-mail operacional</label>
               <input
@@ -92,13 +177,20 @@ function OpsLoginScreen() {
             <button
               type="submit"
               disabled={busy}
-              className="w-full h-10 rounded-lg bg-zinc-900 text-white text-sm font-medium hover:bg-zinc-800 disabled:opacity-50"
+              className="w-full h-10 rounded-full bg-[#1c3d32] text-white text-sm font-medium hover:bg-[#152f26] disabled:opacity-50"
             >
-              {busy ? 'Enviando código...' : 'Continuar'}
+              {busy ? 'Enviando código...' : 'Enviar código OTP'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setMode('password'); setError(null) }}
+              className="w-full text-xs text-zinc-500 hover:text-zinc-900 pt-1"
+            >
+              Voltar para e-mail e senha
             </button>
           </form>
         ) : (
-          <form onSubmit={handleVerify} className="space-y-4">
+          <form onSubmit={handleVerifyOtp} className="space-y-3.5">
             <p className="text-xs text-zinc-600">
               Enviamos um código de 6 dígitos para <strong>{email}</strong>.
             </p>
@@ -124,13 +216,13 @@ function OpsLoginScreen() {
             <button
               type="submit"
               disabled={busy || code.length !== 6}
-              className="w-full h-10 rounded-lg bg-zinc-900 text-white text-sm font-medium hover:bg-zinc-800 disabled:opacity-50"
+              className="w-full h-10 rounded-full bg-[#1c3d32] text-white text-sm font-medium hover:bg-[#152f26] disabled:opacity-50"
             >
               {busy ? 'Verificando...' : 'Entrar no painel'}
             </button>
             <button
               type="button"
-              onClick={() => { setStep('email'); setCode(''); setError(null) }}
+              onClick={() => { setOtpSent(false); setCode(''); setError(null) }}
               className="w-full text-xs text-zinc-500 hover:text-zinc-900"
             >
               Usar outro e-mail
