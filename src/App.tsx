@@ -10,14 +10,17 @@ import {
   FolderKanban,
   Home,
   LogOut,
+  MessageSquare,
   Package,
   Palette,
+  ShieldCheck,
   Users,
 } from 'lucide-react'
 import { AuthProvider, useAuth } from './context/AuthContext'
-import { ToastProvider } from './context/ToastContext'
+import { ToastProvider, useToast } from './context/ToastContext'
 import { GoogleSignInButton } from './components/GoogleSignInButton'
 import AllyoDashboard from './modules/dashboard/components/AllyoDashboard'
+import { allyoService } from './services/allyoService'
 import type { Organization } from './types'
 
 const ALLYO_ORG: Organization = {
@@ -120,12 +123,27 @@ function OpsLoginScreen() {
 
 function OpsShell() {
   const { user, loading, logout } = useAuth()
+  const { addToast } = useToast()
   const [searchParams, setSearchParams] = useSearchParams()
+  const [internalLockActive, setInternalLockActive] = useState<boolean>(true)
+  const [lockingInternal, setLockingInternal] = useState(false)
   const [activeView, setActiveView] = useState<string>(() => {
     const fromQuery = new URLSearchParams(window.location.search).get('view')
     const fromHash = window.location.hash.replace(/^#/, '')
     return fromQuery || fromHash || 'overview'
   })
+
+  useEffect(() => {
+    if (!user) return
+    allyoService
+      .getPermissions()
+      .then((perms: any) => {
+        if (typeof perms?.internalLockActive === 'boolean') {
+          setInternalLockActive(perms.internalLockActive)
+        }
+      })
+      .catch(() => {})
+  }, [user])
 
   useEffect(() => {
     const viewParam = searchParams.get('view')
@@ -176,6 +194,7 @@ function OpsShell() {
 
   const navPrimary = [
     { id: 'overview', label: 'Visão Geral', icon: Home },
+    { id: 'inbox', label: 'Inbox', icon: MessageSquare },
     { id: 'tasks', label: 'Tarefas', icon: CheckSquare },
     { id: 'creative-panel', label: 'Painel Criativo', icon: Palette },
     { id: 'clients', label: 'Meus Clientes', icon: Briefcase },
@@ -252,7 +271,33 @@ function OpsShell() {
           )}
         </nav>
 
-        <div className="border-t border-zinc-200 p-3">
+        <div className="border-t border-zinc-200 p-3 space-y-2.5">
+          {isAdmin && !internalLockActive && (
+            <button
+              type="button"
+              disabled={lockingInternal}
+              onClick={async () => {
+                setLockingInternal(true)
+                try {
+                  await allyoService.bootstrapInternalWorkspace()
+                  setInternalLockActive(true)
+                  addToast({
+                    type: 'success',
+                    title: 'Trava interna ativada',
+                    message: 'Somente este workspace interno pode acessar o Allyo Ops.',
+                  })
+                } catch {
+                  addToast({ type: 'error', title: 'Não foi possível ativar a trava interna.' })
+                } finally {
+                  setLockingInternal(false)
+                }
+              }}
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-100 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-200 disabled:opacity-50"
+            >
+              <ShieldCheck size={13} />
+              {lockingInternal ? 'Ativando...' : 'Ativar trava interna'}
+            </button>
+          )}
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="truncate text-xs font-semibold text-zinc-900">{user.name}</p>

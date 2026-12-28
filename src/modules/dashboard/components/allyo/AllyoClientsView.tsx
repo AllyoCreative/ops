@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BadgeCheck, CalendarClock, Camera, ChevronRight, CircleGauge, Coins, Pencil, Plus, UserRound, Building2 } from 'lucide-react';
+import { BadgeCheck, CalendarClock, Camera, ChevronRight, CircleGauge, Coins, Palette, Pencil, Plus, Trash2, UserRound, Building2 } from 'lucide-react';
 import Modal from '../../../../components/common/Modal';
 import { useToast } from '../../../../context/ToastContext';
 import { ALLYO_BORDER, AllyoPageHeader, DataCell } from './AllyoUI';
@@ -7,6 +7,7 @@ import { allyoService, AllyoClient, AllyoUser } from '../../../../services/allyo
 import { AllyoField, AllyoInput, AllyoPrimaryButton, AllyoSecondaryButton, AllyoSelect, AllyoTextarea, AllyoToggle } from './AllyoForm';
 import AllyoUserPicker from './AllyoUserPicker';
 import { allyoUserRoleLabel } from './allyoUserPresentation';
+import { AllyoBrandBrainDrawer } from './AllyoBrandBrainDrawer';
 
 const emptyClientForm = {
     name: '', legalName: '', document: '', segment: '', area: '', tier: '2' as '1' | '2' | '3',
@@ -92,11 +93,39 @@ const AllyoClientsView = ({ mode }: { mode: 'assigned' | 'management' }) => {
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [editingClient, setEditingClient] = useState<AllyoClient | null>(null);
     const [creditClient, setCreditClient] = useState<AllyoClient | null>(null);
+    const [brandBrainClient, setBrandBrainClient] = useState<AllyoClient | null>(null);
+    const [deletingClientId, setDeletingClientId] = useState<string | null>(null);
     const [users, setUsers] = useState<AllyoUser[]>([]);
 
     const replaceClient = (client: AllyoClient) => {
         setClients((current) => current.map((item) => item.id === client.id ? client : item));
         setSelected((current) => current?.id === client.id ? client : current);
+    };
+
+    const handleDeleteClient = async (client: AllyoClient) => {
+        const confirmed = window.confirm(
+            `Excluir permanentemente "${client.name}"?\n\nIsso apagará todos os projetos, tarefas, conversas, Brand Kits e arquivos salvos no Cloudflare R2 desta empresa. Esta ação não pode ser desfeita.`
+        );
+        if (!confirmed) return;
+        setDeletingClientId(client.id);
+        try {
+            const res = await allyoService.deleteClient(client.id);
+            setClients((current) => current.filter((item) => item.id !== client.id));
+            setSelected(null);
+            addToast({
+                type: 'success',
+                title: 'Empresa excluída',
+                message: `${client.name} e ${res.deletedObjects ?? 0} arquivo(s) no R2 foram removidos.`,
+            });
+        } catch (err: any) {
+            addToast({
+                type: 'error',
+                title: 'Erro ao excluir empresa',
+                message: err?.response?.data?.message || err?.response?.data?.error || 'Não foi possível excluir este cliente.',
+            });
+        } finally {
+            setDeletingClientId(null);
+        }
     };
 
     useEffect(() => {
@@ -153,7 +182,22 @@ const AllyoClientsView = ({ mode }: { mode: 'assigned' | 'management' }) => {
                 )}
             </section>
 
-            <ClientDetailsModal client={selected} users={users} canManage={canManage} onClose={() => setSelected(null)} onEdit={(client) => { setSelected(null); setEditingClient(client); }} onAddCredits={(client) => { setSelected(null); setCreditClient(client); }} />
+            <ClientDetailsModal
+                client={selected}
+                users={users}
+                canManage={canManage}
+                isDeleting={Boolean(selected && deletingClientId === selected.id)}
+                onClose={() => setSelected(null)}
+                onOpenBrandBrain={(client) => { setSelected(null); setBrandBrainClient(client); }}
+                onEdit={(client) => { setSelected(null); setEditingClient(client); }}
+                onAddCredits={(client) => { setSelected(null); setCreditClient(client); }}
+                onDelete={handleDeleteClient}
+            />
+            <AllyoBrandBrainDrawer
+                workspaceId={brandBrainClient?.id || null}
+                clientName={brandBrainClient?.name}
+                onClose={() => setBrandBrainClient(null)}
+            />
             <ClientFormModal
                 users={users}
                 isOpen={isCreateOpen}
@@ -170,8 +214,58 @@ const AllyoClientsView = ({ mode }: { mode: 'assigned' | 'management' }) => {
     );
 };
 
-const ClientDetailsModal = ({ client, users, canManage, onClose, onEdit, onAddCredits }: { client: AllyoClient | null; users: AllyoUser[]; canManage: boolean; onClose: () => void; onEdit: (client: AllyoClient) => void; onAddCredits: (client: AllyoClient) => void }) => (
-    <Modal isOpen={Boolean(client)} onClose={onClose} title="Detalhes do cliente" size="lg" footer={client && canManage ? <><AllyoSecondaryButton type="button" onClick={() => onAddCredits(client)}><Coins size={15} /> Adicionar créditos</AllyoSecondaryButton><AllyoPrimaryButton type="button" onClick={() => onEdit(client)}><Pencil size={14} /> Editar empresa</AllyoPrimaryButton></> : undefined}>
+const ClientDetailsModal = ({
+    client,
+    users,
+    canManage,
+    isDeleting,
+    onClose,
+    onOpenBrandBrain,
+    onEdit,
+    onAddCredits,
+    onDelete,
+}: {
+    client: AllyoClient | null;
+    users: AllyoUser[];
+    canManage: boolean;
+    isDeleting?: boolean;
+    onClose: () => void;
+    onOpenBrandBrain: (client: AllyoClient) => void;
+    onEdit: (client: AllyoClient) => void;
+    onAddCredits: (client: AllyoClient) => void;
+    onDelete: (client: AllyoClient) => void;
+}) => (
+    <Modal
+        isOpen={Boolean(client)}
+        onClose={onClose}
+        title="Detalhes do cliente"
+        size="lg"
+        footer={client ? (
+            <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                    <AllyoSecondaryButton type="button" onClick={() => onOpenBrandBrain(client)}>
+                        <Palette size={15} /> Brand Brain
+                    </AllyoSecondaryButton>
+                    {canManage && (
+                        <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() => onDelete(client)}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-red-200 px-3.5 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50 dark:border-red-900/50 dark:text-red-400 dark:hover:bg-red-950/30"
+                        >
+                            <Trash2 size={14} /> {isDeleting ? 'Excluindo...' : 'Excluir cliente'}
+                        </button>
+                    )}
+                </div>
+                {canManage && (
+                    <div className="flex items-center gap-2">
+                        <AllyoSecondaryButton type="button" onClick={() => onAddCredits(client)}><Coins size={15} /> Adicionar créditos</AllyoSecondaryButton>
+                        <AllyoPrimaryButton type="button" onClick={() => onEdit(client)}><Pencil size={14} /> Editar empresa</AllyoPrimaryButton>
+                    </div>
+                )}
+            </div>
+        ) : undefined}
+    >
         {client && (
             <div>
                 <div className="flex items-center gap-4">

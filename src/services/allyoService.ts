@@ -424,6 +424,7 @@ export interface DesignSubmission {
     sourceFileUrl?: string;
     thumbnailUrl?: string;
     textContent?: string;
+    aiGenerated?: boolean;
     files?: Array<{
         name: string;
         fileKey?: string;
@@ -431,6 +432,50 @@ export interface DesignSubmission {
         thumbnailUrl?: string;
         sourceFileUrl?: string;
         order: number;
+    }>;
+}
+
+export interface OpsInboxThread {
+    id: string;
+    workspaceId: string;
+    workspaceName: string;
+    title: string;
+    kind: string;
+    messagesCount: number;
+    lastMessage: {
+        id: string;
+        text: string;
+        authorName: string;
+        authorRole?: string | null;
+        createdAt: string;
+    } | null;
+    updatedAt: string;
+}
+
+export interface OpsInboxMessage {
+    id: string;
+    threadId: string;
+    authorName: string;
+    authorRole?: string | null;
+    initials: string;
+    text: string;
+    createdAt: string;
+    isInternal?: boolean;
+}
+
+export interface OpsBrandBrainKit {
+    id: string;
+    name: string;
+    initials: string;
+    color?: string | null;
+    description?: string | null;
+    profile?: Record<string, any> | null;
+    assets: Array<{
+        id: string;
+        name: string;
+        folder: string;
+        meta: string;
+        url: string | null;
     }>;
 }
 
@@ -453,6 +498,26 @@ export const allyoService = {
     },
 
     async uploadCatalogProductImage(file: File, productCode?: string): Promise<{ imageUrl: string; persisted: boolean }> {
+        try {
+            const presignRes = await api.post('/ops/catalog/images/presign', {
+                fileName: file.name,
+                contentType: file.type || 'image/png',
+                productCode,
+            });
+            const { uploadUrl, fileUrl } = presignRes.data || {};
+            if (uploadUrl && fileUrl) {
+                const putRes = await fetch(uploadUrl, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': file.type || 'image/png' },
+                    body: file,
+                });
+                if (putRes.ok) {
+                    return { imageUrl: fileUrl, persisted: true };
+                }
+            }
+        } catch {
+            // fallback para upload multipart via servidor
+        }
         const formData = new FormData();
         formData.append('file', file);
         if (productCode) formData.append('productCode', productCode);
@@ -613,13 +678,50 @@ export const allyoService = {
     },
 
     /**
-     * Faz upload de arquivo para a entrega (PDF, imagem, etc)
+     * Faz upload de arquivo para a entrega (PDF, imagem, etc) — usa presigned URL direta para Cloudflare R2 quando disponível
      */
     async uploadDeliveryFile(
         projectId: string,
         file: File,
         onProgress?: (percent: number) => void
     ): Promise<{ name: string; size: number; fileKey: string; fileUrl: string; contentType: string }> {
+        const contentType = file.type || 'application/octet-stream';
+        try {
+            const presignRes = await api.post(`/ops/projects/${encodeURIComponent(projectId)}/designs/presign`, {
+                fileName: file.name,
+                contentType,
+            });
+            const { uploadUrl, fileKey, fileUrl } = presignRes.data || {};
+            if (uploadUrl && fileKey && fileUrl) {
+                await new Promise<void>((resolve, reject) => {
+                    const xhr = new XMLHttpRequest();
+                    xhr.open('PUT', uploadUrl);
+                    xhr.setRequestHeader('Content-Type', contentType);
+                    xhr.upload.onprogress = (ev) => {
+                        if (ev.lengthComputable && onProgress) {
+                            onProgress(Math.round((ev.loaded * 100) / ev.total));
+                        }
+                    };
+                    xhr.onload = () => {
+                        if (xhr.status >= 200 && xhr.status < 300) resolve();
+                        else reject(new Error(`R2 upload failed with HTTP ${xhr.status}`));
+                    };
+                    xhr.onerror = () => reject(new Error('R2 upload network error'));
+                    xhr.send(file);
+                });
+                onProgress?.(100);
+                return {
+                    name: file.name,
+                    size: file.size,
+                    fileKey,
+                    fileUrl,
+                    contentType,
+                };
+            }
+        } catch {
+            // fallback para upload multipart via servidor
+        }
+
         const formData = new FormData();
         formData.append("file", file);
         const response = await api.post(`/ops/projects/${encodeURIComponent(projectId)}/designs/upload`, formData, {
@@ -696,6 +798,72 @@ export const allyoService = {
      */
     async getProjectMessages(projectId: string): Promise<{ count: number; messages: any[] }> {
         const response = await api.get(`/ops/projects/${encodeURIComponent(projectId)}/messages`);
+        return response.data;
+    },
+
+    /**
+     * Lista todas as conversas da Caixa de Entrada (Inbox geral dos clientes)
+     */
+    async getInboxThreads(params?: { search?: string; workspaceId?: string }): Promise<{ threads: OpsInboxThread[] }> {
+        const response = await api.get('/ops/inbox', { params });
+        return response.data;
+    },
+
+    /**
+     * Busca as mensagens de uma conversa da Caixa de Entrada
+     */
+    async getInboxMessages(threadId: string): Promise<{ thread: any; messages: OpsInboxMessage[] }> {
+        const response = await api.get(`/ops/inbox/threads/${encodeURIComponent(threadId)}/messages`);
+        return response.data;
+    },
+
+    /**
+     * Responde uma conversa da Caixa de Entrada como equipe Allyo
+     */
+    async sendInboxMessage(threadId: string, text: string): Promise<OpsInboxMessage> {
+        const response = await api.post(`/ops/inbox/threads/${encodeURIComponent(threadId)}/messages`, { text });
+        return response.data;
+    },
+
+    /**
+     * Envia proposta de plano de projeto (créditos + prazo + escopo) para aprovação do cliente no Space
+     */
+    async sendProjectPlanProposal(
+        projectId: string,
+        data: {
+            scope: string;
+            deliverables?: string[];
+            estimatedCredits?: number;
+            estimatedHours?: number;
+            deadline?: string;
+            note?: string;
+        }
+    ): Promise<{ success: boolean; project: any }> {
+        const response = await api.post(`/ops/projects/${encodeURIComponent(projectId)}/plan-proposal`, data);
+        return response.data;
+    },
+
+    /**
+     * Consulta o Brand Brain e os arquivos da Biblioteca de um cliente
+     */
+    async getClientBrandBrain(workspaceId: string): Promise<{ workspace: { id: string; name: string }; kits: OpsBrandBrainKit[] }> {
+        const response = await api.get(`/ops/clients/${encodeURIComponent(workspaceId)}/brand-brain`);
+        return response.data;
+    },
+
+    /**
+     * Exclui permanentemente um cliente (banco de dados + arquivos no Cloudflare R2)
+     */
+    async deleteClient(clientId: string): Promise<{ success: boolean; deletedObjects?: number }> {
+        const response = await api.delete(`/ops/clients/${encodeURIComponent(clientId)}`);
+        return response.data;
+    },
+
+    /**
+     * Ativa a trava de segurança interna marcando o workspace atual do operador como isInternal = true
+     */
+    async bootstrapInternalWorkspace(): Promise<{ success: boolean; workspaceId: string; isInternal: boolean }> {
+        const response = await api.post('/ops/bootstrap-internal');
         return response.data;
     },
 };

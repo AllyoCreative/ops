@@ -1,10 +1,10 @@
-import React, { useEffect } from 'react';
-import { Loader2, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Loader2, Sparkles, X } from 'lucide-react';
 
 interface AllyoSubmitConfirmModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onConfirm: () => void | Promise<void>;
+    onConfirm: (options?: { aiGenerated: boolean }) => void | Promise<void>;
     isLoading?: boolean;
     description?: string;
 }
@@ -16,6 +16,11 @@ export const AllyoSubmitConfirmModal: React.FC<AllyoSubmitConfirmModalProps> = (
     isLoading = false,
     description,
 }) => {
+    const [aiGenerated, setAiGenerated] = useState(false);
+
+    useEffect(() => {
+        if (isOpen) setAiGenerated(false);
+    }, [isOpen]);
     useEffect(() => {
         if (!isOpen) return;
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -73,12 +78,25 @@ export const AllyoSubmitConfirmModal: React.FC<AllyoSubmitConfirmModalProps> = (
                     </p>
                 </div>
 
+                {/* Checkbox selo IA */}
+                <label className="mt-4 flex cursor-pointer items-center gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-left text-xs text-zinc-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">
+                    <input
+                        type="checkbox"
+                        checked={aiGenerated}
+                        onChange={(e) => setAiGenerated(e.target.checked)}
+                        disabled={isLoading}
+                        className="h-4 w-4 accent-[#1c3d32]"
+                    />
+                    <Sparkles size={14} className="shrink-0 text-emerald-700" />
+                    <span>Contém elementos gerados com IA (exibe selo IA no Space)</span>
+                </label>
+
                 {/* Botão de envio azul */}
                 <button
                     type="button"
                     disabled={isLoading}
-                    onClick={() => void onConfirm()}
-                    className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#5770FF] text-sm font-semibold text-white shadow-sm transition hover:bg-[#465fe6] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+                    onClick={() => void onConfirm({ aiGenerated })}
+                    className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#5770FF] text-sm font-semibold text-white shadow-sm transition hover:bg-[#465fe6] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                     {isLoading ? (
                         <>

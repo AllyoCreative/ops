@@ -1,6 +1,7 @@
 import React from 'react';
 import { Organization } from '../../../types';
 import AllyoOverviewView from './allyo/AllyoOverviewView';
+import AllyoInboxView from './allyo/AllyoInboxView';
 import AllyoTasksView from './allyo/AllyoTasksView';
 import AllyoEarningsView from './allyo/AllyoEarningsView';
 import AllyoCreativePanelView from './allyo/AllyoCreativePanelView';
@@ -36,6 +37,8 @@ const AllyoDashboard: React.FC<AllyoDashboardProps> = ({ activeView, user, organ
         case 'overview':
         case 'home':
             return <AllyoOverviewView userName={user?.name} />;
+        case 'inbox':
+            return <AllyoInboxView />;
         case 'tasks':
             return <AllyoTasksView />;
         case 'earnings':

@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, Clock3, MessageCircle, Send, Star, CheckCircle2, Eye, FilePenLine, Loader2, AlertCircle, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, CalendarDays, ChevronDown, ChevronUp, ClipboardList, Clock3, MessageCircle, Palette, Send, Star, CheckCircle2, Eye, FilePenLine, Loader2, AlertCircle, ShieldCheck } from 'lucide-react';
 import AllyoReviewModal from './AllyoReviewModal';
 import AllyoSubmitConfirmModal from './AllyoSubmitConfirmModal';
+import { AllyoBrandBrainDrawer } from './AllyoBrandBrainDrawer';
+import { AllyoPlanProposalModal } from './AllyoPlanProposalModal';
 import { useSearchParams } from 'react-router-dom';
 import { ALLYO_BORDER, ALLYO_TASKS, FilterSelect, formatTaskCredits, todayLabel, mapDemandToTasks, AllyoTask } from './AllyoUI';
 import { DeliveryWorkspace, deliverableCopy, getDeliverableKind, ManagedFile, VersionBundle } from './AllyoDeliveryWorkspaces';
@@ -118,6 +120,8 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
     const taskId = searchParams.get('task');
     const [liveTask, setLiveTask] = useState<AllyoTask | null>(null);
     const [liveDemand, setLiveDemand] = useState<AllyoDemand | null>(null);
+    const [brandBrainDrawerOpen, setBrandBrainDrawerOpen] = useState(false);
+    const [planProposalOpen, setPlanProposalOpen] = useState(false);
     const [catalogProducts, setCatalogProducts] = useState<AllyoCatalogProduct[]>([]);
     const [taskChanges, setTaskChanges] = useState<Partial<AllyoTask>>({});
     const [canManageTask, setCanManageTask] = useState(false);
@@ -508,7 +512,7 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
         setLiveDemand((current) => current ? { ...current, tasksList: current.tasksList?.map((item) => item.id === task.id ? { ...item, status: apiStatus } : item) } : current);
     };
 
-    const sendForReview = async (): Promise<boolean> => {
+    const sendForReview = async (options?: { aiGenerated?: boolean }): Promise<boolean> => {
         if (isSendingReview) return false;
         if (!isCurrentVersionSelected) {
             addToast({ type: 'warning', title: 'Versão anterior protegida', message: `O envio está liberado somente na ${latestVersionLabel}. Para voltar uma versão, use “Reduzir versão atual” no menu de ações.` });
@@ -547,6 +551,7 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
                     color: '#a78bfa',
                     textContent: copyText,
                     sourceFileUrl,
+                    aiGenerated: Boolean(options?.aiGenerated),
                 });
 
                 // Atualiza estado local de designs para incluir a nova entrega de copy
@@ -628,6 +633,7 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
                 fileUrl: orderedReviewFiles.length === 1 && !orderedReviewFiles[0].fileKey ? orderedReviewFiles[0].fileUrl : undefined,
                 files: orderedReviewFiles.length > 1 ? orderedReviewFiles : undefined,
                 sourceFileUrl: orderedReviewFiles[0]?.sourceFileUrl || sourceFileUrl,
+                aiGenerated: Boolean(options?.aiGenerated),
             });
 
             // Atualiza estado local de designs para incluir a nova entrega enviada
@@ -675,8 +681,8 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
         }
     };
 
-    const handleConfirmReviewSend = async () => {
-        const ok = await sendForReview();
+    const handleConfirmReviewSend = async (options?: { aiGenerated?: boolean }) => {
+        const ok = await sendForReview(options);
         if (ok) {
             setConfirmModalOpen(false);
         }
@@ -700,8 +706,26 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
                 <MetaItem label="Créditos da tarefa" value={formatTaskCredits(task.credits)} />
                 <MetaItem label="Deadline" value={`${task.deadline}, ${task.time}`} icon={<Clock3 size={14} />} />
                 <div className="flex items-center gap-[10px]"><span className="text-sm text-[#a4a4a4]">Equipe</span><span className="flex -space-x-2"><Avatar initials="MA" color="bg-[#9db669]" /><Avatar initials="LC" color="bg-[#2a2ad7]" /><Avatar initials="JA" color="bg-[#fd6b32]" /></span></div>
-                <div className="ml-auto flex items-center gap-3">
+                <div className="ml-auto flex items-center gap-2 sm:gap-3">
                     <span className="hidden text-[11px] font-medium text-[#8f8f8f] lg:inline" aria-live="polite">{savedLabel}</span>
+                    {liveDemand?.workspace?.id && (
+                        <button
+                            type="button"
+                            onClick={() => setBrandBrainDrawerOpen(true)}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe5d6] bg-[#fafcf7] px-3 py-1.5 text-xs font-semibold text-[#131f15] transition hover:border-[#9db669] hover:bg-[#f2f7e8] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                        >
+                            <Palette size={14} className="text-[#739044]" /> Brand Brain
+                        </button>
+                    )}
+                    {!isClientView && (task.projectId || liveDemand?.id) && (
+                        <button
+                            type="button"
+                            onClick={() => setPlanProposalOpen(true)}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe5d6] bg-white px-3 py-1.5 text-xs font-semibold text-[#131f15] transition hover:border-[#003f35] hover:bg-[#f6f8f4] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                        >
+                            <ClipboardList size={14} className="text-[#003f35] dark:text-[#d0f08e]" /> Enviar Plano
+                        </button>
+                    )}
                     {canManageTask && <AllyoTaskActions task={task} currentStatus={isInactive ? 'Inativa' : isCurrentlyBlocked ? 'Bloqueada' : status} userName={userName} onTaskEdited={applyTaskChanges} onStatusChanged={applyStatusChange} onDeleted={goBack} currentVersion={latestVersionLabel} versionOptions={versionOptions} slaHours={Number(catalogProduct?.slaHours || 12)} workspaceId={liveDemand?.workspace?.id} />}
                 </div>
             </section>
@@ -978,8 +1002,20 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
                             )}
                         </div>
                         <AllyoTaskResources resources={taskResources} onOpenTask={openReferencedTask} />
-                        <button type="button" onClick={() => setBrandKitOpen((value) => !value)} className={`flex w-full items-center justify-between border-b p-5 text-left ${ALLYO_BORDER}`}><span className="font-season text-base">Brand Kit</span>{brandKitOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}</button>
-                        {brandKitOpen && <div className={`border-b px-5 py-4 text-xs leading-5 text-[#7f7f7f] dark:text-zinc-400 ${ALLYO_BORDER}`}><p>Logo principal e negativo</p><p>Paleta: verde, grafite e branco</p><p>Tipografia: Plus Jakarta Sans</p></div>}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (liveDemand?.workspace?.id) setBrandBrainDrawerOpen(true);
+                                else setBrandKitOpen((value) => !value);
+                            }}
+                            className={`flex w-full items-center justify-between border-b p-5 text-left transition hover:bg-[#f6f8f1] dark:hover:bg-zinc-900/50 ${ALLYO_BORDER}`}
+                        >
+                            <span className="flex items-center gap-2 font-season text-base">
+                                <Palette size={15} className="text-[#739044]" /> Brand Brain
+                            </span>
+                            {liveDemand?.workspace?.id ? <span className="text-xs font-semibold text-[#739044]">Abrir</span> : brandKitOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                        </button>
+                        {brandKitOpen && !liveDemand?.workspace?.id && <div className={`border-b px-5 py-4 text-xs leading-5 text-[#7f7f7f] dark:text-zinc-400 ${ALLYO_BORDER}`}><p>Logo principal e negativo</p><p>Paleta: verde, grafite e branco</p><p>Tipografia: Plus Jakarta Sans</p></div>}
                     </div>
                 </aside>
             </div></div>
@@ -1002,6 +1038,22 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
                 design={activeReviewDesign}
                 availableVersions={taskDesigns}
                 taskName={task.name}
+            />
+            <AllyoBrandBrainDrawer
+                workspaceId={brandBrainDrawerOpen ? (liveDemand?.workspace?.id || null) : null}
+                clientName={liveDemand?.workspace?.name || task.client}
+                onClose={() => setBrandBrainDrawerOpen(false)}
+            />
+            <AllyoPlanProposalModal
+                isOpen={planProposalOpen}
+                projectId={task.projectId || liveDemand?.id || ''}
+                projectName={task.projectName || task.name}
+                initialCredits={Number(task.credits || 1)}
+                initialDeadline={liveDemand?.deadline || task.deadline || ''}
+                onClose={() => setPlanProposalOpen(false)}
+                onSent={() => {
+                    setSavedLabel('Proposta de plano enviada ao cliente');
+                }}
             />
         </div>
     );
