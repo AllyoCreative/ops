@@ -21,6 +21,7 @@ import { ToastProvider, useToast } from './context/ToastContext'
 import { GoogleSignInButton } from './components/GoogleSignInButton'
 import AllyoDashboard from './modules/dashboard/components/AllyoDashboard'
 import { allyoService } from './services/allyoService'
+import api from './services/api'
 import type { Organization } from './types'
 
 const ALLYO_ORG: Organization = {
@@ -32,8 +33,12 @@ const ALLYO_ORG: Organization = {
 
 function OpsLoginScreen() {
   const { googleClientId, loginWithPassword, loginWithGoogle } = useAuth()
+  const [mode, setMode] = useState<'login' | 'forgot' | 'reset'>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [resetCode, setResetCode] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [info, setInfo] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -46,6 +51,45 @@ function OpsLoginScreen() {
       await loginWithPassword(email, password)
     } catch (err: any) {
       setError(err?.response?.data?.error || err?.message || 'E-mail ou senha incorretos.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleRequestReset = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!email.trim() || busy) return
+    setBusy(true)
+    setError(null)
+    setInfo(null)
+    try {
+      const res = await api.post('/auth/password-reset/request', { email: email.trim().toLowerCase() })
+      setInfo(res.data?.debugCode ? `Código (dev): ${res.data.debugCode}` : 'Código de 6 dígitos enviado para o seu e-mail.')
+      setMode('reset')
+    } catch (err: any) {
+      setError(err?.response?.data?.error || 'Não foi possível enviar o código.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleConfirmReset = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!email.trim() || resetCode.trim().length !== 6 || newPassword.length < 8 || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await api.post('/auth/password-reset/confirm', {
+        email: email.trim().toLowerCase(),
+        code: resetCode.trim(),
+        newPassword,
+      })
+      if (res.data?.token) {
+        window.localStorage.setItem('allyo_ops_token', res.data.token)
+        window.location.reload()
+      }
+    } catch (err: any) {
+      setError(err?.response?.data?.error || 'Código inválido ou expirado.')
     } finally {
       setBusy(false)
     }
@@ -75,47 +119,137 @@ function OpsLoginScreen() {
           </div>
         </div>
 
-        <GoogleSignInButton
-          clientId={googleClientId}
-          text="continue_with"
-          disabled={busy}
-          onCredential={(cred) => void handleGoogleCredential(cred)}
-        />
+        {mode === 'login' && (
+          <>
+            <GoogleSignInButton
+              clientId={googleClientId}
+              text="continue_with"
+              disabled={busy}
+              onCredential={(cred) => void handleGoogleCredential(cred)}
+            />
 
-        <form onSubmit={handlePasswordLogin} className="space-y-3.5">
-          <div>
-            <label className="block text-xs font-medium text-zinc-700 mb-1.5">E-mail operacional</label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="nome@allyo.com.br"
-              autoComplete="email"
-              className="w-full h-10 rounded-lg border border-zinc-300 px-3 text-sm focus:outline-none focus:border-zinc-900"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-zinc-700 mb-1.5">Senha</label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Digite sua senha"
-              autoComplete="current-password"
-              className="w-full h-10 rounded-lg border border-zinc-300 px-3 text-sm focus:outline-none focus:border-zinc-900"
-            />
-          </div>
-          {error && <p className="text-xs text-red-600">{error}</p>}
-          <button
-            type="submit"
-            disabled={busy || !email.trim() || !password}
-            className="w-full h-10 rounded-full bg-[#1c3d32] text-white text-sm font-medium hover:bg-[#152f26] disabled:opacity-50"
-          >
-            {busy ? 'Entrando...' : 'Entrar'}
-          </button>
-        </form>
+            <form onSubmit={handlePasswordLogin} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 mb-1.5">E-mail operacional</label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="nome@allyo.com.br"
+                  autoComplete="email"
+                  className="w-full h-10 rounded-lg border border-zinc-300 px-3 text-sm focus:outline-none focus:border-zinc-900"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-700">Senha</label>
+                  <button
+                    type="button"
+                    onClick={() => { setError(null); setInfo(null); setMode('forgot') }}
+                    className="text-xs text-zinc-500 underline hover:text-zinc-900"
+                  >
+                    Esqueci minha senha
+                  </button>
+                </div>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Digite sua senha"
+                  autoComplete="current-password"
+                  className="w-full h-10 rounded-lg border border-zinc-300 px-3 text-sm focus:outline-none focus:border-zinc-900"
+                />
+              </div>
+              {error && <p className="text-xs text-red-600">{error}</p>}
+              <button
+                type="submit"
+                disabled={busy || !email.trim() || !password}
+                className="w-full h-10 rounded-full bg-[#1c3d32] text-white text-sm font-medium hover:bg-[#152f26] disabled:opacity-50"
+              >
+                {busy ? 'Entrando...' : 'Entrar'}
+              </button>
+            </form>
+          </>
+        )}
+
+        {mode === 'forgot' && (
+          <form onSubmit={handleRequestReset} className="space-y-3.5">
+            <p className="text-xs text-zinc-600">Informe seu e-mail para receber um código de 6 dígitos e redefinir sua senha.</p>
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">E-mail operacional</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="nome@allyo.com.br"
+                className="w-full h-10 rounded-lg border border-zinc-300 px-3 text-sm focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+            {error && <p className="text-xs text-red-600">{error}</p>}
+            <button
+              type="submit"
+              disabled={busy || !email.trim()}
+              className="w-full h-10 rounded-full bg-[#1c3d32] text-white text-sm font-medium hover:bg-[#152f26] disabled:opacity-50"
+            >
+              {busy ? 'Enviando...' : 'Enviar código'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setError(null); setMode('login') }}
+              className="w-full text-xs text-zinc-500 underline hover:text-zinc-900"
+            >
+              Voltar ao login
+            </button>
+          </form>
+        )}
+
+        {mode === 'reset' && (
+          <form onSubmit={handleConfirmReset} className="space-y-3.5">
+            {info && <p className="text-xs text-emerald-700 font-medium">{info}</p>}
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Código de 6 dígitos</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={resetCode}
+                onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="000000"
+                className="w-full h-10 rounded-lg border border-zinc-300 px-3 text-sm focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-700 mb-1.5">Nova senha (mín. 8 caracteres)</label>
+              <input
+                type="password"
+                required
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Digite a nova senha"
+                className="w-full h-10 rounded-lg border border-zinc-300 px-3 text-sm focus:outline-none focus:border-zinc-900"
+              />
+            </div>
+            {error && <p className="text-xs text-red-600">{error}</p>}
+            <button
+              type="submit"
+              disabled={busy || resetCode.trim().length !== 6 || newPassword.length < 8}
+              className="w-full h-10 rounded-full bg-[#1c3d32] text-white text-sm font-medium hover:bg-[#152f26] disabled:opacity-50"
+            >
+              {busy ? 'Salvando...' : 'Redefinir senha e entrar'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setError(null); setMode('forgot') }}
+              className="w-full text-xs text-zinc-500 underline hover:text-zinc-900"
+            >
+              Reenviar código
+            </button>
+          </form>
+        )}
       </div>
     </div>
   )
