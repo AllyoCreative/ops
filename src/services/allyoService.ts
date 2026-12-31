@@ -435,6 +435,14 @@ export interface DesignSubmission {
     }>;
 }
 
+export interface OpsInboxParticipant {
+    id: string;
+    name: string;
+    role?: string | null;
+    initials?: string | null;
+    avatarUrl?: string | null;
+}
+
 export interface OpsInboxThread {
     id: string;
     sourceType?: 'client' | 'project';
@@ -446,6 +454,7 @@ export interface OpsInboxThread {
     kind: string;
     status?: string;
     completed?: boolean;
+    participants?: OpsInboxParticipant[];
     messagesCount: number;
     lastMessage: {
         id: string;

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, Building2, FolderKanban, MessageSquare, RefreshCw, Search, Send } from 'lucide-react';
-import { allyoService, type OpsInboxMessage, type OpsInboxThread } from '../../../../services/allyoService';
+import { allyoService, type OpsInboxMessage, type OpsInboxParticipant, type OpsInboxThread } from '../../../../services/allyoService';
 import { socketService } from '../../../../services/socketService';
 import { useToast } from '../../../../context/ToastContext';
 import { ALLYO_BORDER, AllyoPageHeader } from './AllyoUI';
@@ -19,6 +19,91 @@ const statusPillClass = (status?: string) => {
     if (s.includes('conclu')) return 'bg-zinc-200 text-zinc-600';
     if (s.includes('andamento')) return 'bg-emerald-100 text-emerald-800';
     return 'bg-zinc-100 text-zinc-600';
+};
+
+const AVATAR_TONES = [
+    { bg: '#fde8e8', fg: '#9b1c1c' },
+    { bg: '#e6f4ea', fg: '#1b4332' },
+    { bg: '#e8eefc', fg: '#1e3a8a' },
+    { bg: '#fef3c7', fg: '#92400e' },
+    { bg: '#f3e8ff', fg: '#6b21a8' },
+];
+
+const OpsAvatarStack: React.FC<{ participants?: OpsInboxParticipant[] }> = ({ participants = [] }) => {
+    const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+    if (!participants.length) return null;
+    const visible = participants.slice(0, 5);
+    const overflow = participants.length - visible.length;
+    const hovered = hoveredIdx != null ? visible[hoveredIdx] : null;
+    const hoveredTone = hoveredIdx != null ? AVATAR_TONES[hoveredIdx % AVATAR_TONES.length] : AVATAR_TONES[0];
+    const localTime = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date());
+
+    return (
+        <div className="relative inline-flex shrink-0 items-center" onMouseLeave={() => setHoveredIdx(null)}>
+            <div className="inline-flex items-center">
+                {visible.map((p, idx) => {
+                    const tone = AVATAR_TONES[idx % AVATAR_TONES.length];
+                    const active = hoveredIdx === idx;
+                    return (
+                        <button
+                            key={p.id}
+                            type="button"
+                            onMouseEnter={() => setHoveredIdx(idx)}
+                            onFocus={() => setHoveredIdx(idx)}
+                            onBlur={() => setHoveredIdx(null)}
+                            aria-label={p.name}
+                            style={{
+                                marginLeft: idx === 0 ? 0 : -7,
+                                zIndex: active ? 20 : visible.length - idx,
+                                background: tone.bg,
+                                color: tone.fg,
+                            }}
+                            className={`relative inline-flex h-7 w-7 items-center justify-center overflow-hidden rounded-full border-2 border-white text-[10px] font-semibold transition-transform ${
+                                active ? '-translate-y-0.5 scale-105 shadow-md' : ''
+                            }`}
+                        >
+                            {p.avatarUrl ? (
+                                <img src={p.avatarUrl} alt={p.name} className="h-full w-full object-cover" />
+                            ) : (
+                                (p.initials || p.name.slice(0, 2)).toUpperCase()
+                            )}
+                        </button>
+                    );
+                })}
+                {overflow > 0 && (
+                    <span
+                        style={{ marginLeft: -7 }}
+                        className="relative z-0 inline-flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-zinc-100 text-[10px] font-semibold text-zinc-600"
+                    >
+                        +{overflow}
+                    </span>
+                )}
+            </div>
+
+            {hovered && (
+                <div
+                    role="tooltip"
+                    className="pointer-events-none absolute right-0 top-[calc(100%+10px)] z-50 flex min-w-[268px] max-w-[320px] items-center gap-4 rounded-[18px] border border-zinc-200/80 bg-white px-5 py-4 shadow-[0_14px_36px_rgba(15,23,42,0.14)]"
+                >
+                    <div
+                        style={{ background: hoveredTone.bg, color: hoveredTone.fg }}
+                        className="flex h-[58px] w-[58px] shrink-0 items-center justify-center overflow-hidden rounded-full text-lg font-semibold"
+                    >
+                        {hovered.avatarUrl ? (
+                            <img src={hovered.avatarUrl} alt={hovered.name} className="h-full w-full object-cover" />
+                        ) : (
+                            (hovered.initials || hovered.name.slice(0, 2)).toUpperCase()
+                        )}
+                    </div>
+                    <div className="min-w-0">
+                        <strong className="block truncate text-[15px] font-semibold text-zinc-900">{hovered.name}</strong>
+                        <span className="mt-0.5 block text-xs text-zinc-600">{hovered.role || 'Equipe Allyo'}</span>
+                        <span className="mt-0.5 block text-[11.5px] text-zinc-400">{localTime} horário local</span>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
 };
 
 const AllyoInboxView: React.FC = () => {
@@ -274,7 +359,7 @@ const AllyoInboxView: React.FC = () => {
                         </div>
                     ) : (
                         <>
-                            <header className="flex items-center justify-between gap-3 border-b border-zinc-200 px-5 py-3.5">
+                            <header className="relative z-20 flex items-center justify-between gap-3 border-b border-zinc-200 px-5 py-3.5">
                                 <div className="min-w-0">
                                     <span className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
                                         {selectedThread.workspaceName}
@@ -283,11 +368,14 @@ const AllyoInboxView: React.FC = () => {
                                         {selectedThread.sourceType === 'project' ? selectedThread.title : `Canal direto · ${selectedThread.workspaceName}`}
                                     </h3>
                                 </div>
-                                {selectedThread.sourceType === 'project' && selectedThread.status && (
-                                    <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${statusPillClass(selectedThread.status)}`}>
-                                        {selectedThread.status}
-                                    </span>
-                                )}
+                                <div className="flex shrink-0 items-center gap-3">
+                                    <OpsAvatarStack participants={selectedThread.participants} />
+                                    {selectedThread.sourceType === 'project' && selectedThread.status && (
+                                        <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${statusPillClass(selectedThread.status)}`}>
+                                            {selectedThread.status}
+                                        </span>
+                                    )}
+                                </div>
                             </header>
 
                             <div className="custom-scrollbar flex-1 overflow-y-auto bg-[#f7f8f6] px-6 py-5">
