@@ -149,7 +149,7 @@ const AllyoUsersView = () => {
                             <span className="max-sm:hidden"><span className="inline-flex rounded-full bg-[#edf2e2] px-2.5 py-1.5 text-[10px] font-semibold text-[#607738] dark:bg-[#9db669]/15 dark:text-[#cce18e]">{user.status || 'Ativo'}</span></span>
                             <button
                                 type="button"
-                                title={user.category === 'CLIENTE' ? 'Personificar no Allyo Space' : 'Personificar no ManySpace'}
+                                title={user.category === 'CLIENTE' ? 'Personificar no Allyo Space' : 'Personificar no Allyo Ops'}
                                 aria-label={`Personificar ${user.name}`}
                                 disabled={impersonatingUserId === user.id || String(user.status || '').toLocaleLowerCase('pt-BR') === 'inativo'}
                                 onClick={(event) => { event.stopPropagation(); void handleImpersonate(user); }}
