@@ -87,12 +87,14 @@ const AllyoTaskResources = ({ resources, onOpenTask }: { resources: TaskResource
         }
     };
 
+    const hasAnyResource = resources.attachments.length > 0 || resources.links.length > 0;
+
     return (
         <>
             <ResourceSection
                 icon={<Paperclip size={15} />}
-                title="Arquivos para a tarefa"
-                description="Uploads enviados pelo cliente"
+                title="Recursos da tarefa"
+                description="Arquivos e links enviados pelo cliente"
                 action={
                     resources.archiveUrl || resources.attachments.length > 1 ? (
                         <button
@@ -108,7 +110,7 @@ const AllyoTaskResources = ({ resources, onOpenTask }: { resources: TaskResource
                     ) : undefined
                 }
             >
-                {resources.attachments.length > 0 ? (
+                {hasAnyResource ? (
                     <div className="space-y-2">
                         {resources.attachments.map((file) => (
                             <div
@@ -168,19 +170,6 @@ const AllyoTaskResources = ({ resources, onOpenTask }: { resources: TaskResource
                                 </div>
                             </div>
                         ))}
-                    </div>
-                ) : (
-                    <EmptyResource>Nenhum arquivo foi enviado pelo cliente.</EmptyResource>
-                )}
-            </ResourceSection>
-
-            <ResourceSection
-                icon={<Link2 size={15} />}
-                title="Links de referência"
-                description="Links e referências externas adicionadas pelo cliente"
-            >
-                {resources.links.length > 0 ? (
-                    <div className="space-y-2">
                         {resources.links.map((link) => {
                             const isCopied = copiedLinkId === link.id;
                             return (
@@ -224,41 +213,7 @@ const AllyoTaskResources = ({ resources, onOpenTask }: { resources: TaskResource
                         })}
                     </div>
                 ) : (
-                    <EmptyResource>Nenhum link adicionado como referência.</EmptyResource>
-                )}
-            </ResourceSection>
-
-            <ResourceSection
-                icon={<Grid2X2 size={15} />}
-                title="Referências de tarefas"
-                description="Tarefas anteriores adicionadas pelo cliente"
-            >
-                {resources.references.length > 0 ? (
-                    <div className="space-y-2">
-                        {resources.references.map((reference) => (
-                            <button
-                                key={reference.id}
-                                type="button"
-                                onClick={() => setSelectedReference(reference)}
-                                className={`flex w-full items-center gap-2.5 rounded-[10px] border bg-white p-2.5 text-left transition hover:border-[#b7c99a] dark:bg-zinc-900 ${ALLYO_BORDER}`}
-                            >
-                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#eef3e4] text-[#72844d] dark:bg-[#d0f08e]/10 dark:text-[#d0f08e]">
-                                    <Grid2X2 size={13} />
-                                </span>
-                                <span className="min-w-0 flex-1">
-                                    <strong className="block truncate text-xs font-semibold">
-                                        {reference.title}
-                                    </strong>
-                                    <small className="mt-1 block text-[10px] text-[#8d938e]">
-                                        #{reference.id} · {reference.category}
-                                    </small>
-                                </span>
-                                <ChevronRight size={14} className="shrink-0 text-[#a0a5a0]" />
-                            </button>
-                        ))}
-                    </div>
-                ) : (
-                    <EmptyResource>Nenhuma tarefa foi adicionada como referência.</EmptyResource>
+                    <EmptyResource>Nenhum recurso enviado pelo cliente.</EmptyResource>
                 )}
             </ResourceSection>
 
