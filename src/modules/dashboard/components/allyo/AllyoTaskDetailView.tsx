@@ -122,6 +122,9 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
     const [liveDemand, setLiveDemand] = useState<AllyoDemand | null>(null);
     const [brandBrainDrawerOpen, setBrandBrainDrawerOpen] = useState(false);
     const [planProposalOpen, setPlanProposalOpen] = useState(false);
+    const [closureModalOpen, setClosureModalOpen] = useState(false);
+    const [closureNote, setClosureNote] = useState('');
+    const [sendingClosure, setSendingClosure] = useState(false);
     const [catalogProducts, setCatalogProducts] = useState<AllyoCatalogProduct[]>([]);
     const [taskChanges, setTaskChanges] = useState<Partial<AllyoTask>>({});
     const [canManageTask, setCanManageTask] = useState(false);
@@ -791,13 +794,25 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
                         </button>
                     )}
                     {!isClientView && (task.projectId || liveDemand?.id) && (
-                        <button
-                            type="button"
-                            onClick={() => setPlanProposalOpen(true)}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe5d6] bg-white px-3 py-1.5 text-xs font-semibold text-[#131f15] transition hover:border-[#003f35] hover:bg-[#f6f8f4] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-                        >
-                            <ClipboardList size={14} className="text-[#003f35] dark:text-[#d0f08e]" /> Enviar Plano
-                        </button>
+                        <>
+                            <button
+                                type="button"
+                                onClick={() => setPlanProposalOpen(true)}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe5d6] bg-white px-3 py-1.5 text-xs font-semibold text-[#131f15] transition hover:border-[#003f35] hover:bg-[#f6f8f4] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                            >
+                                <ClipboardList size={14} className="text-[#003f35] dark:text-[#d0f08e]" /> Enviar Plano
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setClosureNote(`Compartilhamos as entregas finais do projeto "${task.projectName}". Há algo que você gostaria de ajustar?\n\nSe estiver tudo certo, clique em "Sim, pode encerrar o projeto" abaixo para concluirmos.`);
+                                    setClosureModalOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe5d6] bg-[#f4f8f1] px-3 py-1.5 text-xs font-semibold text-[#16382c] transition hover:border-[#16382c] hover:bg-[#e7f1e1] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                            >
+                                <CheckCircle2 size={14} className="text-[#16382c] dark:text-[#d0f08e]" /> Encerrar projeto
+                            </button>
+                        </>
                     )}
                     {canManageTask && <AllyoTaskActions task={task} currentStatus={isInactive ? 'Inativa' : isCurrentlyBlocked ? 'Bloqueada' : status} userName={userName} onTaskEdited={applyTaskChanges} onStatusChanged={applyStatusChange} onDeleted={goBack} currentVersion={latestVersionLabel} versionOptions={versionOptions} slaHours={Number(catalogProduct?.slaHours || 12)} workspaceId={liveDemand?.workspace?.id} />}
                 </div>
@@ -1114,6 +1129,56 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
                     setSavedLabel('Proposta de plano enviada ao cliente');
                 }}
             />
+            {closureModalOpen && (task.projectId || liveDemand?.id) && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
+                    onMouseDown={(e) => { if (e.target === e.currentTarget && !sendingClosure) setClosureModalOpen(false); }}
+                >
+                    <div className="w-full max-w-[480px] rounded-2xl border border-[#e3e6e1] bg-white p-6 shadow-xl dark:border-zinc-800 dark:bg-zinc-900">
+                        <h3 className="font-season text-lg text-[#131f15] dark:text-white">Solicitar confirmação de encerramento</h3>
+                        <p className="mt-1 text-xs leading-5 text-[#6b7280] dark:text-zinc-400">
+                            Envia uma mensagem no chat do cliente com o card interativo “Você recebeu tudo o que solicitou?” e dispara a pesquisa de satisfação (NPS + qualidade) ao confirmar.
+                        </p>
+                        <textarea
+                            value={closureNote}
+                            onChange={(e) => setClosureNote(e.target.value)}
+                            rows={4}
+                            className="mt-4 w-full rounded-xl border border-[#dfe2dc] bg-[#fafbfa] p-3 text-sm text-[#1b1d1f] outline-none focus:border-[#16382c] dark:border-zinc-700 dark:bg-zinc-950 dark:text-white"
+                        />
+                        <div className="mt-4 flex justify-end gap-2">
+                            <button
+                                type="button"
+                                disabled={sendingClosure}
+                                onClick={() => setClosureModalOpen(false)}
+                                className="rounded-full border border-[#dfe2dc] px-4 py-2 text-xs font-semibold text-[#555] hover:bg-[#f5f6f4] dark:border-zinc-700 dark:text-zinc-300"
+                            >
+                                Cancelar
+                            </button>
+                            <button
+                                type="button"
+                                disabled={sendingClosure}
+                                onClick={async () => {
+                                    setSendingClosure(true);
+                                    try {
+                                        const pid = task.projectId || liveDemand.id;
+                                        await allyoService.requestProjectClosure(pid, closureNote.trim() || undefined);
+                                        setClosureModalOpen(false);
+                                        setSavedLabel('Confirmação de encerramento enviada ao cliente');
+                                        addToast({ type: 'success', title: 'Solicitação enviada', message: 'O card de encerramento já aparece no chat do cliente.' });
+                                    } catch (err: any) {
+                                        addToast({ type: 'error', title: 'Erro ao enviar', message: err?.response?.data?.error || 'Tente novamente.' });
+                                    } finally {
+                                        setSendingClosure(false);
+                                    }
+                                }}
+                                className="rounded-full bg-[#16382c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1f4d3d] disabled:opacity-60"
+                            >
+                                {sendingClosure ? 'Enviando...' : 'Enviar para o cliente'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

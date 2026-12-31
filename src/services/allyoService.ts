@@ -765,6 +765,11 @@ export const allyoService = {
         return response.data;
     },
 
+    async requestProjectClosure(projectId: string, note?: string) {
+        const response = await api.post(`/ops/projects/${encodeURIComponent(projectId)}/closure-request`, { note });
+        return response.data;
+    },
+
     /**
      * Atribui criativos à equipe da demanda
      */
