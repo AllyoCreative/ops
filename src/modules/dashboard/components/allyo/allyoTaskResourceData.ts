@@ -247,6 +247,21 @@ export function buildTaskResources(task: any, demand?: any): AllyoTaskResources 
 
     for (const file of rawFiles) {
         if (!file || !file.name) continue;
+        if (file.category === 'link' && file.fileUrl) {
+            const normalized = String(file.fileUrl).trim().replace(/\/$/, '');
+            if (!seenUrls.has(normalized)) {
+                seenUrls.add(normalized);
+                const { category, domain } = categorizeLink(normalized);
+                links.push({
+                    id: String(file.id || `link-${links.length + 1}`),
+                    url: normalized,
+                    title: file.name,
+                    domain,
+                    category,
+                });
+            }
+            continue;
+        }
         const fileId = String(file.id || file.fileKey || file.name);
         if (seenFileIds.has(fileId)) continue;
         seenFileIds.add(fileId);
