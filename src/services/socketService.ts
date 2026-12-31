@@ -1,4 +1,31 @@
 import { getBackendUrl, getOpsToken } from './api'
+import { playNotificationSound } from '../utils/notificationSound'
+
+const OPS_SOUND_EVENTS = new Set([
+  'PROJECT_CREATED',
+  'BRIEFING_SUBMITTED',
+  'DESIGN_APPROVED',
+  'REVIEW_COMMENT_ADDED',
+  'ANNOTATION_ADDED',
+  'NOTIFICATION_CREATED',
+])
+
+function shouldPlayOpsSound(parsed: any): boolean {
+  const type = parsed?.type
+  if (!type) return false
+  if (OPS_SOUND_EVENTS.has(type)) return true
+  if (type === 'MESSAGE_SENT') {
+    const msg = parsed?.data?.message || parsed?.data
+    return Boolean(msg?.mine === true)
+  }
+  if (type === 'INBOX_MESSAGE_SENT') {
+    const msg = parsed?.data
+    const role = String(msg?.authorRole || '').toLowerCase()
+    if (msg?.isTeam === true) return false
+    return role.includes('cliente') || role === ''
+  }
+  return false
+}
 
 type Listener = (payload: any) => void
 
@@ -25,6 +52,9 @@ class OpsSocketService {
         try {
           const parsed = JSON.parse(event.data)
           const type = parsed?.type
+          if (shouldPlayOpsSound(parsed)) {
+            playNotificationSound()
+          }
           if (type) {
             this.listeners.get(type)?.forEach((fn) => fn(parsed))
             this.listeners.get('allyo:event')?.forEach((fn) => fn(parsed))
