@@ -722,18 +722,30 @@ export const allyoService = {
             // fallback para upload multipart via servidor
         }
 
-        const formData = new FormData();
-        formData.append("file", file);
-        const response = await api.post(`/ops/projects/${encodeURIComponent(projectId)}/designs/upload`, formData, {
-            headers: { "Content-Type": "multipart/form-data" },
-            timeout: 90_000,
-            onUploadProgress: (progressEvent) => {
-                if (progressEvent.total && onProgress) {
-                    const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-                    onProgress(percent);
-                }
-            },
+        const dataBase64 = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('Não foi possível ler o arquivo selecionado.'));
+            reader.readAsDataURL(file);
         });
+        const response = await api.post(
+            `/ops/projects/${encodeURIComponent(projectId)}/designs/upload`,
+            {
+                fileName: file.name,
+                contentType,
+                dataBase64,
+            },
+            {
+                timeout: 90_000,
+                onUploadProgress: (progressEvent) => {
+                    if (progressEvent.total && onProgress) {
+                        const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+                        onProgress(percent);
+                    }
+                },
+            }
+        );
+        onProgress?.(100);
         return response.data;
     },
 
