@@ -200,7 +200,13 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
             });
     }, [liveDemand?.designs, task.id, task.publicId]);
 
-    const activeReviewDesign = taskDesigns[0] || null;
+    const activeReviewDesign = useMemo(() => {
+        if (taskDesigns.length === 0) return null;
+        return (
+            taskDesigns.find((d) => (Array.isArray(d.comments) && d.comments.length > 0) || (Array.isArray(d.annotations) && d.annotations.length > 0))
+            || taskDesigns[0]
+        );
+    }, [taskDesigns]);
 
     const existingVersionNums = useMemo(() => {
         const nums = taskDesigns
@@ -250,8 +256,8 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
         ? selectedVersionByUser
         : latestVersionLabel;
 
-    const totalComments = Array.isArray(activeReviewDesign?.comments) ? activeReviewDesign.comments.length : 0;
-    const totalAnnotations = Array.isArray(activeReviewDesign?.annotations) ? activeReviewDesign.annotations.length : 0;
+    const totalComments = taskDesigns.reduce((sum, d) => sum + (Array.isArray(d.comments) ? d.comments.length : 0), 0);
+    const totalAnnotations = taskDesigns.reduce((sum, d) => sum + (Array.isArray(d.annotations) ? d.annotations.length : 0), 0);
     const hasClientAnnotations = totalComments > 0 || totalAnnotations > 0;
     const deliverableKind = getDeliverableKind(presentationTask);
     const taskPresentation = getAllyoTaskPresentation(presentationTask);
