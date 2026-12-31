@@ -896,27 +896,45 @@ const AllyoReviewModalInner: React.FC<AllyoReviewModalProps> = ({
                                     {activeDesign.name}
                                 </h2>
                                 {availableVersions && availableVersions.length > 1 ? (
-                                    <select
-                                        value={activeDesign.id}
-                                        onChange={(e) => {
-                                            const selectedId = Number(e.target.value);
-                                            const next = availableVersions.find((d) => d.id === selectedId);
-                                            if (next) {
-                                                setReviewDesign(next);
-                                                setSelectedCommentId(null);
-                                                setHoveredCommentId(null);
-                                            }
-                                        }}
-                                        className="cursor-pointer rounded-lg border border-[#d8ddd5] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#343934] focus:outline-none focus:ring-1 focus:ring-[#9db669] dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
-                                    >
-                                        {availableVersions.map((d) => (
-                                            <option key={d.id} value={d.id}>
-                                                {availableVersions.filter((item) => item.version === d.version).length > 1
-                                                    ? `${d.version || 'Versão'} · ${d.name}`
-                                                    : d.version || `Versão ${d.id}`}
-                                            </option>
-                                        ))}
-                                    </select>
+                                    <span className="relative inline-flex shrink-0 items-center">
+                                        <select
+                                            value={activeDesign.id}
+                                            onChange={(e) => {
+                                                const selectedId = Number(e.target.value);
+                                                const next = availableVersions.find((d) => d.id === selectedId);
+                                                if (next) {
+                                                    setReviewDesign(next);
+                                                    setSelectedCommentId(null);
+                                                    setHoveredCommentId(null);
+                                                }
+                                            }}
+                                            aria-label="Selecionar arquivo ou versão"
+                                            className="max-w-[200px] cursor-pointer appearance-none truncate rounded-full border border-[#dfe2dc] bg-[#f7f8f6] py-1 pl-3 pr-7 text-[11px] font-medium text-[#2c312e] transition hover:border-[#bfc7b8] focus:border-[#9db669] focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                                        >
+                                            {availableVersions.map((d, idx) => {
+                                                const sameVersionCount = availableVersions.filter((item) => item.version === d.version).length;
+                                                const shortCardMatch = String(d.name || '').match(/^(Card\s*\d+|Slide\s*\d+|Se[çc][ãa]o\s*\d+|Cena\s*\d+)/i);
+                                                const shortName = shortCardMatch
+                                                    ? shortCardMatch[1]
+                                                    : (String(d.name || '').length > 22 ? `${String(d.name).slice(0, 20)}…` : d.name || `Arquivo ${idx + 1}`);
+                                                return (
+                                                    <option key={d.id} value={d.id}>
+                                                        {sameVersionCount > 1
+                                                            ? `${d.version || 'Versão 1'} · ${shortName}`
+                                                            : d.version || `Versão ${idx + 1}`}
+                                                    </option>
+                                                );
+                                            })}
+                                        </select>
+                                        <svg
+                                            viewBox="0 0 16 16"
+                                            fill="none"
+                                            className="pointer-events-none absolute right-2.5 h-3 w-3 text-[#6b726c]"
+                                            aria-hidden="true"
+                                        >
+                                            <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                                        </svg>
+                                    </span>
                                 ) : (
                                     <span className="rounded-full bg-[#edf0ea] px-2 py-0.5 text-[11px] font-medium text-[#596159] dark:bg-zinc-800 dark:text-zinc-300">
                                         {activeDesign.version || 'v1'}
