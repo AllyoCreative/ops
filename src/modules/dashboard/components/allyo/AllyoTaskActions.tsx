@@ -59,6 +59,7 @@ const AllyoTaskActions = ({ task, currentStatus, userName, onTaskEdited, onStatu
     const [credits, setCredits] = useState(task.credits);
     const [taskType, setTaskType] = useState<AllyoTaskType>(() => resolveAllyoTaskType(task));
     const [responsibleId, setResponsibleId] = useState<string[]>([]);
+    const [observerIds, setObserverIds] = useState<string[]>([]);
     const [responsibleUsers, setResponsibleUsers] = useState<AllyoUser[]>([]);
     const [stackTasks, setStackTasks] = useState<AllyoDemandTask[]>([]);
     const [dependsOn, setDependsOn] = useState<string[]>(task.dependsOn || []);
@@ -85,18 +86,34 @@ const AllyoTaskActions = ({ task, currentStatus, userName, onTaskEdited, onStatu
 
     useEffect(() => {
         if (modal !== 'responsible') return;
-        allyoService.getUsers()
-            .then((response) => {
-                const users = response.users || [];
+        Promise.all([
+            allyoService.getUsers(),
+            allyoService.getTaskMembers(task.id).catch(() => ({ members: [], candidates: [] })),
+        ])
+            .then(([usersResponse, membersResponse]) => {
+                const users = usersResponse.users || [];
                 setResponsibleUsers(users);
-                const current = users.find((user) => user.name.trim().toLocaleLowerCase('pt-BR') === task.creative.trim().toLocaleLowerCase('pt-BR'));
-                setResponsibleId(current ? [current.id] : []);
+                const existingMembers = membersResponse.members || [];
+                const respMember = existingMembers.find((m) => m.role === 'RESPONSIBLE');
+                if (respMember) {
+                    setResponsibleId([respMember.userId]);
+                    setObserverIds(
+                        existingMembers
+                            .filter((m) => m.role === 'OBSERVER' && m.userId !== respMember.userId)
+                            .map((m) => m.userId),
+                    );
+                } else {
+                    const current = users.find((user) => user.name.trim().toLocaleLowerCase('pt-BR') === task.creative.trim().toLocaleLowerCase('pt-BR'));
+                    setResponsibleId(current ? [current.id] : []);
+                    setObserverIds([]);
+                }
             })
             .catch(() => {
                 setResponsibleUsers([]);
                 setResponsibleId([]);
+                setObserverIds([]);
             });
-    }, [modal, task.creative]);
+    }, [modal, task.creative, task.id]);
 
     useEffect(() => {
         if (modal !== 'stack') return;
@@ -131,7 +148,10 @@ const AllyoTaskActions = ({ task, currentStatus, userName, onTaskEdited, onStatu
             setCredits(task.credits);
             setTaskType(resolveAllyoTaskType(task));
         }
-        if (next === 'responsible') setResponsibleId([]);
+        if (next === 'responsible') {
+            setResponsibleId([]);
+            setObserverIds([]);
+        }
         if (next === 'project') {
             setProjectStatus(task.status === 'Concluída' ? 'Concluído' : task.status === 'Em revisão' ? 'Em revisão' : 'Em andamento');
         }
@@ -169,18 +189,30 @@ const AllyoTaskActions = ({ task, currentStatus, userName, onTaskEdited, onStatu
         event.preventDefault();
         const selected = responsibleUsers.find((user) => user.id === responsibleId[0]);
         if (!selected) {
-            addToast({ type: 'warning', title: 'Selecione um usuário cadastrado' });
+            addToast({ type: 'warning', title: 'Selecione o responsável principal pela execução' });
             return;
         }
+        const uniqueObservers = Array.from(new Set(observerIds)).filter((id) => id !== selected.id);
+        const membersPayload: Array<{ userId: string; role: 'RESPONSIBLE' | 'OBSERVER' }> = [
+            { userId: selected.id, role: 'RESPONSIBLE' },
+            ...uniqueObservers.map((userId) => ({ userId, role: 'OBSERVER' as const })),
+        ];
         setIsSaving(true);
         try {
-            await allyoService.updateTask(task.id, { assigneeId: selected.id });
+            await allyoService.updateTaskMembers(task.id, membersPayload, author);
+            const observerNames = uniqueObservers
+                .map((id) => responsibleUsers.find((u) => u.id === id)?.name)
+                .filter((name): name is string => Boolean(name));
             onTaskEdited({ creative: selected.name });
-            recordAction(`Alterou o responsável da tarefa para “${selected.name}”.`);
+            recordAction(
+                observerNames.length > 0
+                    ? `Atualizou a equipe da tarefa: responsável “${selected.name}” e acompanhamento de ${observerNames.join(', ')}.`
+                    : `Alterou o responsável da tarefa para “${selected.name}”.`,
+            );
             setModal(null);
-            addToast({ type: 'success', title: 'Responsável atualizado' });
+            addToast({ type: 'success', title: 'Responsáveis atualizados', message: `${membersPayload.length} integrante(s) vinculados à tarefa.` });
         } catch (error: any) {
-            addToast({ type: 'error', title: 'Não foi possível alterar o responsável', message: error.response?.data?.message || 'Tente novamente.' });
+            addToast({ type: 'error', title: 'Não foi possível atualizar os responsáveis', message: error.response?.data?.error || error.response?.data?.message || 'Tente novamente.' });
         } finally {
             setIsSaving(false);
         }
@@ -410,10 +442,30 @@ const AllyoTaskActions = ({ task, currentStatus, userName, onTaskEdited, onStatu
                 </form>
             </Modal>
 
-            <Modal isOpen={modal === 'responsible'} onClose={() => setModal(null)} title="Editar responsáveis" size="sm" footer={<><AllyoSecondaryButton type="button" onClick={() => setModal(null)}>Cancelar</AllyoSecondaryButton><AllyoPrimaryButton type="submit" form="allyo-edit-responsible" disabled={isSaving}>{isSaving ? 'Salvando...' : 'Alterar'}</AllyoPrimaryButton></>}>
-                <form id="allyo-edit-responsible" onSubmit={saveResponsible}>
-                    <p className="mb-4 text-sm leading-6 text-[#777] dark:text-zinc-400">Selecione um usuário interno. O cargo exibido ao lado do nome ajuda a direcionar a tarefa à especialidade correta.</p>
-                    <AllyoField label="Responsável" required><AllyoUserPicker users={responsibleUsers} selectedIds={responsibleId} onChange={setResponsibleId} multiple={false} placeholder="Digite o nome do responsável" /></AllyoField>
+            <Modal isOpen={modal === 'responsible'} onClose={() => setModal(null)} title="Editar responsáveis" size="md" footer={<><AllyoSecondaryButton type="button" onClick={() => setModal(null)}>Cancelar</AllyoSecondaryButton><AllyoPrimaryButton type="submit" form="allyo-edit-responsible" disabled={isSaving}>{isSaving ? 'Salvando...' : 'Salvar equipe'}</AllyoPrimaryButton></>}>
+                <form id="allyo-edit-responsible" onSubmit={saveResponsible} className="space-y-5">
+                    <p className="text-sm leading-6 text-[#777] dark:text-zinc-400">Defina quem executa a entrega e adicione o CAM, CAS ou outros especialistas que acompanham esta tarefa e seus chats.</p>
+                    <AllyoField label="Responsável pela execução" required hint="especialista principal da tarefa">
+                        <AllyoUserPicker
+                            users={responsibleUsers}
+                            selectedIds={responsibleId}
+                            onChange={(ids) => {
+                                setResponsibleId(ids);
+                                if (ids[0]) setObserverIds((prev) => prev.filter((id) => id !== ids[0]));
+                            }}
+                            multiple={false}
+                            placeholder="Ex.: Copywriter, Art Director, Motion..."
+                        />
+                    </AllyoField>
+                    <AllyoField label="Acompanhamento (CAM, CAS e apoio)" hint="opcional · pode selecionar vários">
+                        <AllyoUserPicker
+                            users={responsibleUsers.filter((u) => !responsibleId.includes(u.id))}
+                            selectedIds={observerIds}
+                            onChange={setObserverIds}
+                            multiple={true}
+                            placeholder="Adicionar CAM, CAS ou outro integrante..."
+                        />
+                    </AllyoField>
                 </form>
             </Modal>
 

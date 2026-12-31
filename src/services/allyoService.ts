@@ -694,6 +694,23 @@ export const allyoService = {
         return response.data;
     },
 
+    async getTaskMembers(taskId: string): Promise<{
+        members: Array<{ userId: string; name: string; jobTitle?: string | null; avatarUrl?: string | null; role: 'RESPONSIBLE' | 'OBSERVER' }>;
+        candidates: AllyoUser[];
+    }> {
+        const response = await api.get(`/ops/tasks/${encodeURIComponent(taskId)}/members`);
+        return response.data;
+    },
+
+    async updateTaskMembers(
+        taskId: string,
+        members: Array<{ userId: string; role: 'RESPONSIBLE' | 'OBSERVER' }>,
+        actorName = 'Equipe Allyo',
+    ) {
+        const response = await api.put(`/ops/tasks/${encodeURIComponent(taskId)}/members`, { members, actorName });
+        return response.data;
+    },
+
     async deleteTask(taskId: string) {
         const response = await api.delete(`/ops/tasks/${encodeURIComponent(taskId)}`);
         return response.data;
