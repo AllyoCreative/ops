@@ -125,6 +125,7 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
     const [closureModalOpen, setClosureModalOpen] = useState(false);
     const [closureNote, setClosureNote] = useState('');
     const [sendingClosure, setSendingClosure] = useState(false);
+    const [projectActionsOpen, setProjectActionsOpen] = useState(false);
     const [catalogProducts, setCatalogProducts] = useState<AllyoCatalogProduct[]>([]);
     const [taskChanges, setTaskChanges] = useState<Partial<AllyoTask>>({});
     const [canManageTask, setCanManageTask] = useState(false);
@@ -782,37 +783,60 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
                         );
                     })()}
                 </div>
-                <div className="ml-auto flex items-center gap-2 sm:gap-3">
-                    <span className="hidden text-[11px] font-medium text-[#8f8f8f] lg:inline" aria-live="polite">{savedLabel}</span>
+                <div className="ml-auto flex items-center gap-2">
+                    <span className="hidden text-[11px] font-medium text-[#8f8f8f] 2xl:inline" aria-live="polite">{savedLabel}</span>
                     {liveDemand?.workspace?.id && (
                         <button
                             type="button"
                             onClick={() => setBrandBrainDrawerOpen(true)}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe5d6] bg-[#fafcf7] px-3 py-1.5 text-xs font-semibold text-[#131f15] transition hover:border-[#9db669] hover:bg-[#f2f7e8] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#dfe5d6] bg-[#fafcf7] px-3 py-1.5 text-xs font-semibold text-[#131f15] transition hover:border-[#9db669] hover:bg-[#f2f7e8] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                         >
                             <Palette size={14} className="text-[#739044]" /> Brand Brain
                         </button>
                     )}
                     {!isClientView && (task.projectId || liveDemand?.id) && (
-                        <>
+                        <div className="relative">
                             <button
                                 type="button"
-                                onClick={() => setPlanProposalOpen(true)}
-                                className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe5d6] bg-white px-3 py-1.5 text-xs font-semibold text-[#131f15] transition hover:border-[#003f35] hover:bg-[#f6f8f4] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                                onClick={() => setProjectActionsOpen((v) => !v)}
+                                aria-expanded={projectActionsOpen}
+                                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#dfe5d6] bg-white px-3 py-1.5 text-xs font-semibold text-[#131f15] transition hover:border-[#003f35] hover:bg-[#f6f8f4] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                             >
-                                <ClipboardList size={14} className="text-[#003f35] dark:text-[#d0f08e]" /> Enviar Plano
+                                <ClipboardList size={14} className="text-[#003f35] dark:text-[#d0f08e]" />
+                                <span>Cliente</span>
+                                <ChevronDown size={13} className="text-[#747b72]" />
                             </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setClosureNote(`Compartilhamos as entregas finais do projeto "${task.projectName}". Há algo que você gostaria de ajustar?\n\nSe estiver tudo certo, clique em "Sim, pode encerrar o projeto" abaixo para concluirmos.`);
-                                    setClosureModalOpen(true);
-                                }}
-                                className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe5d6] bg-[#f4f8f1] px-3 py-1.5 text-xs font-semibold text-[#16382c] transition hover:border-[#16382c] hover:bg-[#e7f1e1] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-                            >
-                                <CheckCircle2 size={14} className="text-[#16382c] dark:text-[#d0f08e]" /> Encerrar projeto
-                            </button>
-                        </>
+                            {projectActionsOpen && (
+                                <>
+                                    <div className="fixed inset-0 z-40" onClick={() => setProjectActionsOpen(false)} />
+                                    <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-56 rounded-xl border border-[#e3e6e1] bg-white p-1.5 shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setProjectActionsOpen(false);
+                                                setPlanProposalOpen(true);
+                                            }}
+                                            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#1b1d1f] transition hover:bg-[#f4f6f3] dark:text-zinc-200 dark:hover:bg-zinc-800"
+                                        >
+                                            <ClipboardList size={14} className="text-[#003f35] dark:text-[#d0f08e]" />
+                                            <span>Enviar proposta de plano</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setProjectActionsOpen(false);
+                                                setClosureNote(`Compartilhamos as entregas finais do projeto "${task.projectName}". Há algo que você gostaria de ajustar?\n\nSe estiver tudo certo, clique em "Sim, pode encerrar o projeto" abaixo para concluirmos.`);
+                                                setClosureModalOpen(true);
+                                            }}
+                                            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-[#16382c] transition hover:bg-[#eef5ea] dark:text-emerald-300 dark:hover:bg-zinc-800"
+                                        >
+                                            <CheckCircle2 size={14} className="text-[#16382c] dark:text-[#d0f08e]" />
+                                            <span>Solicitar encerramento</span>
+                                        </button>
+                                    </div>
+                                </>
+                            )}
+                        </div>
                     )}
                     {canManageTask && <AllyoTaskActions task={task} currentStatus={isInactive ? 'Inativa' : isCurrentlyBlocked ? 'Bloqueada' : status} userName={userName} onTaskEdited={applyTaskChanges} onStatusChanged={applyStatusChange} onDeleted={goBack} currentVersion={latestVersionLabel} versionOptions={versionOptions} slaHours={Number(catalogProduct?.slaHours || 12)} workspaceId={liveDemand?.workspace?.id} />}
                 </div>
