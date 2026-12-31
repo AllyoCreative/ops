@@ -74,13 +74,29 @@ const AllyoEarningsView = () => {
     }, [approvedCredits]);
 
     const deliveries: DeliveryRow[] = useMemo(() => {
-        return approvedTasks.map(({ demand, task, taskDesigns }) => ({
-            id: task.publicId || task.id,
-            approvedAt: new Date(task.updatedAt || demand.updatedAt || demand.createdAt).toLocaleDateString('pt-BR'),
-            versions: taskDesigns.length || (demand.tasksList?.length === 1 ? demand.designsCount : 1) || 1,
-            credits: Number(task.credits ?? 0),
-            boosters: Number(task.booster?.approvedUnits || 0),
-        }));
+        const countDistinctVersions = (designs: Array<{ version?: string | null }>) => {
+            if (!designs.length) return 0;
+            const versionNums = new Set(
+                designs.map((d) => {
+                    const match = String(d.version || '1').match(/\d+/);
+                    return match ? Math.max(1, Number(match[0])) : 1;
+                }),
+            );
+            return versionNums.size;
+        };
+        return approvedTasks.map(({ demand, task, taskDesigns }) => {
+            const sourceDesigns = taskDesigns.length > 0
+                ? taskDesigns
+                : (demand.tasksList?.length === 1 ? (demand.designs || []) : []);
+            const versionCount = countDistinctVersions(sourceDesigns) || 1;
+            return {
+                id: task.publicId || task.id,
+                approvedAt: new Date(task.updatedAt || demand.updatedAt || demand.createdAt).toLocaleDateString('pt-BR'),
+                versions: versionCount,
+                credits: Number(task.credits ?? 0),
+                boosters: Number(task.booster?.approvedUnits || 0),
+            };
+        });
     }, [approvedTasks]);
 
     const visibleDeliveries = useMemo(() => period === 'Últimos 30 dias'
@@ -192,7 +208,7 @@ const Tier = ({ label, value, current = false }: { label: string; value: string;
 );
 
 const VersionBadges = ({ count }: { count: number }) => (
-    <span className="inline-flex gap-[3px]">
+    <span className="inline-flex flex-wrap gap-[3px]">
         {Array.from({ length: Math.max(1, count) }, (_, index) => <span key={index} className="rounded-[3px] border border-[#c2c2c2] px-1 py-[3px] text-[10px] leading-none">{index + 1}ª</span>)}
     </span>
 );

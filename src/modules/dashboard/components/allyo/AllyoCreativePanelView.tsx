@@ -34,8 +34,21 @@ const AllyoCreativePanelView = () => {
                     const list: CreativeAsset[] = [];
                     res.demands.forEach((d) => {
                         if (d.designs && d.designs.length > 0) {
+                            const versionCountByTask = new Map<string, Set<number>>();
+                            d.designs.forEach((design) => {
+                                const key = design.taskId || d.id;
+                                const match = String(design.version || '1').match(/\d+/);
+                                const num = match ? Math.max(1, Number(match[0])) : 1;
+                                const set = versionCountByTask.get(key) || new Set<number>();
+                                set.add(num);
+                                versionCountByTask.set(key, set);
+                            });
                             d.designs.forEach((design) => {
                                 const relatedTask = d.tasksList?.find((task) => task.id === design.taskId) || d.tasksList?.[0];
+                                const key = design.taskId || d.id;
+                                const distinctVersions = versionCountByTask.get(key)?.size || 1;
+                                const versionNumMatch = String(design.version || '1').match(/\d+/);
+                                const currentVersionNum = versionNumMatch ? Math.max(1, Number(versionNumMatch[0])) : 1;
                                 list.push({
                                     id: String(design.id),
                                     taskId: relatedTask?.id || d.id,
@@ -44,8 +57,8 @@ const AllyoCreativePanelView = () => {
                                     client: d.workspace?.name || 'Cliente Allyo',
                                     designer: d.team?.[0] || 'Levy Camará',
                                     specialty: d.service || 'Design',
-                                    versions: d.designsCount || 1,
-                                    approvedVersion: design.approved ? 1 : 0,
+                                    versions: distinctVersions,
+                                    approvedVersion: design.approved ? currentVersionNum : 0,
                                     approvedAt: new Date(design.createdAt || d.updatedAt).toLocaleDateString('pt-BR'),
                                     format: 'Design • Digital',
                                     image: design.thumbnailUrl || design.fileUrl || '/brands/allyo/creative-card.png',
