@@ -5,7 +5,7 @@ import AllyoSubmitConfirmModal from './AllyoSubmitConfirmModal';
 import { AllyoBrandBrainDrawer } from './AllyoBrandBrainDrawer';
 import { AllyoPlanProposalModal } from './AllyoPlanProposalModal';
 import { useSearchParams } from 'react-router-dom';
-import { ALLYO_BORDER, ALLYO_TASKS, FilterSelect, formatTaskCredits, todayLabel, mapDemandToTasks, AllyoTask } from './AllyoUI';
+import { ALLYO_BORDER, ALLYO_TASKS, FilterSelect, formatTaskCredits, todayLabel, mapDemandToTasks, numericProjectId, AllyoTask } from './AllyoUI';
 import { DeliveryWorkspace, deliverableCopy, getDeliverableKind, ManagedFile, VersionBundle } from './AllyoDeliveryWorkspaces';
 import AllyoCopyDeliveryWorkspace from './AllyoCopyDeliveryWorkspace';
 import AllyoMultiDeliverableWorkspace from './AllyoMultiDeliverableWorkspace';
@@ -707,7 +707,9 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
                     <button type="button" onClick={goBack} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#e5e5e5] text-black transition hover:border-[#9db669] hover:text-[#739044] dark:border-zinc-700 dark:text-white" aria-label="Voltar para tarefas"><ArrowLeft size={16} /></button>
                     <div className="min-w-0">
                         <h1 className="truncate font-season text-[22px] font-normal leading-tight">{task.name}</h1>
-                        <p className="mt-1 truncate text-[11px] font-medium text-[#a4a4a4] sm:text-sm">{task.projectName} • {task.client} • {task.category} • #{task.publicId || task.id}</p>
+                        <p className="mt-1 truncate text-[11px] font-medium text-[#a4a4a4] sm:text-sm">
+                            {task.projectName} • {task.client} • {task.category} • Projeto #{numericProjectId(task.projectId)} • Tarefa #{task.publicId || task.id}
+                        </p>
                     </div>
                 </div>
                 <div className="hidden shrink-0 items-center gap-[5px] text-sm font-semibold md:flex"><CalendarDays size={18} className="text-[#9f9f9f]" />{todayLabel()}</div>
@@ -729,7 +731,48 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
                     }
                 />
                 <MetaItem label="Deadline" value={`${task.deadline}, ${task.time}`} icon={<Clock3 size={14} />} />
-                <div className="flex items-center gap-[10px]"><span className="text-sm text-[#a4a4a4]">Equipe</span><span className="flex -space-x-2"><Avatar initials="MA" color="bg-[#9db669]" /><Avatar initials="LC" color="bg-[#2a2ad7]" /><Avatar initials="JA" color="bg-[#fd6b32]" /></span></div>
+                <div className="flex items-center gap-[10px]">
+                    <span className="text-sm text-[#a4a4a4]">Equipe</span>
+                    {(() => {
+                        const realMembers = Array.isArray(task.members) && task.members.length > 0
+                            ? task.members
+                            : (task.creative && task.creative !== 'A definir'
+                                ? [{
+                                    userId: 'assignee',
+                                    name: task.creative,
+                                    avatarInitials: task.creative.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase(),
+                                    avatarColor: '#16382c',
+                                    role: 'RESPONSIBLE',
+                                }]
+                                : []);
+                        if (realMembers.length === 0) {
+                            return <span className="text-xs font-medium text-[#8a8f8a]">A definir</span>;
+                        }
+                        return (
+                            <span className="flex -space-x-2">
+                                {realMembers.slice(0, 5).map((member) => {
+                                    const initials = member.avatarInitials || member.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+                                    const roleLabel = member.role === 'RESPONSIBLE' ? 'Responsável' : 'Acompanhando';
+                                    const tooltip = `${member.name}${member.jobTitle ? ` · ${member.jobTitle}` : ''} (${roleLabel})`;
+                                    return (
+                                        <span
+                                            key={member.userId}
+                                            title={tooltip}
+                                            className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full border-2 border-white text-[9px] font-bold text-white dark:border-zinc-950"
+                                            style={{ backgroundColor: member.avatarColor || '#16382c' }}
+                                        >
+                                            {member.avatarUrl ? (
+                                                <img src={member.avatarUrl} alt={member.name} className="h-full w-full object-cover" />
+                                            ) : (
+                                                initials
+                                            )}
+                                        </span>
+                                    );
+                                })}
+                            </span>
+                        );
+                    })()}
+                </div>
                 <div className="ml-auto flex items-center gap-2 sm:gap-3">
                     <span className="hidden text-[11px] font-medium text-[#8f8f8f] lg:inline" aria-live="polite">{savedLabel}</span>
                     {liveDemand?.workspace?.id && (
@@ -1069,7 +1112,7 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
     );
 };
 
-const MetaItem = ({ label, value, icon }: { label: string; value: string; icon?: React.ReactNode }) => <div className="flex items-center gap-[10px] text-sm"><span className="text-[#a4a4a4]">{label}</span><strong className="flex items-center gap-1.5 font-medium text-black dark:text-white">{icon}{value}</strong></div>;
+const MetaItem = ({ label, value, icon }: { label: string; value: React.ReactNode; icon?: React.ReactNode }) => <div className="flex items-center gap-[10px] text-sm"><span className="text-[#a4a4a4]">{label}</span><strong className="flex items-center gap-1.5 font-medium text-black dark:text-white">{icon}{value}</strong></div>;
 const Avatar = ({ initials, color }: { initials: string; color: string }) => <span className={`flex h-7 w-7 items-center justify-center rounded-full border-2 border-white text-[8px] font-bold text-white dark:border-zinc-950 ${color}`}>{initials}</span>;
 const Tag = ({ children }: { children: React.ReactNode }) => <span className="inline-flex rounded-[5px] border border-[#c2c2c2] bg-white px-2 py-1.5 text-[11px] font-medium leading-none text-black dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200">{children}</span>;
 

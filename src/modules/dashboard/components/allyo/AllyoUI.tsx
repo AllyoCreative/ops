@@ -54,6 +54,15 @@ export interface AllyoTask {
     status: AllyoCanonicalStatus;
     cam: string;
     creative: string;
+    members?: Array<{
+        userId: string;
+        name: string;
+        jobTitle?: string | null;
+        avatarUrl?: string | null;
+        avatarInitials?: string | null;
+        avatarColor?: string | null;
+        role?: string;
+    }>;
     workflowStage?: string;
     dependsOn?: string[];
     requiresClientApproval?: boolean;
@@ -94,6 +103,18 @@ export const numericTaskId = (value: string) => {
     let hash = 2166136261;
     for (let index = 0; index < value.length; index += 1) hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
     return String(100000 + ((hash >>> 0) % 900000));
+};
+
+export const numericProjectId = (value: string) => {
+    if (/^\d{6}$/.test(value)) return value;
+    const digitsOnly = value.replace(/\D/g, '');
+    if (digitsOnly.length === 6) return digitsOnly;
+    let hash = 2166136261;
+    for (let index = 0; index < value.length; index += 1) {
+        hash ^= value.charCodeAt(index);
+        hash = Math.imul(hash, 16777619);
+    }
+    return String(100000 + (Math.abs(hash) % 900000));
 };
 
 const demandDeliverables = (source: any): AllyoDeliverable[] | undefined => Array.isArray(source?.deliverables)
@@ -178,6 +199,7 @@ export function mapDemandToTasks(demand: any): AllyoTask[] {
         status: normalizeAllyoTaskStatus(task.status || demand.status),
         cam: 'Marina',
         creative: task.assignee || projectCreative,
+        members: Array.isArray(task.members) ? task.members : [],
         workflowStage: task.workflowStage || 'Produção',
         dependsOn: Array.isArray(task.dependsOn) ? task.dependsOn : [],
         requiresClientApproval: Boolean(task.requiresClientApproval),
