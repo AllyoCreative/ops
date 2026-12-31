@@ -147,7 +147,11 @@ const structuredDemandDeliverables = (task: any): AllyoDeliverable[] | undefined
 export function mapDemandToTasks(demand: any): AllyoTask[] {
     const projectCreative = Array.isArray(demand.team) && demand.team[0] ? demand.team[0] : 'A definir';
     const client = demand.workspace?.name || 'Cliente Allyo';
-    const sourceTasks = Array.isArray(demand.tasksList) && demand.tasksList.length > 0
+    // Se o backend retornou tasksList (mesmo vazio após exclusão), não gerar tarefa fantasma do projeto
+    if (Array.isArray(demand.tasksList) && demand.tasksList.length === 0) {
+        return [];
+    }
+    const sourceTasks = Array.isArray(demand.tasksList)
         ? demand.tasksList
         : [{ id: demand.id, projectId: demand.id, title: demand.name, team: demand.service || 'Design', status: demand.status }];
 
