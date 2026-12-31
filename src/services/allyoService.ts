@@ -449,6 +449,7 @@ export interface OpsInboxThread {
     projectId?: string;
     workspaceId: string;
     workspaceName: string;
+    workspaceLogo?: string | null;
     title: string;
     subtitle?: string;
     kind: string;

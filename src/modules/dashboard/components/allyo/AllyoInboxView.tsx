@@ -29,6 +29,56 @@ const AVATAR_TONES = [
     { bg: '#f3e8ff', fg: '#6b21a8' },
 ];
 
+const COMPANY_TONES = [
+    { bg: '#e8f1ec', fg: '#1b382f' },
+    { bg: '#ebeefa', fg: '#273c75' },
+    { bg: '#f7ece4', fg: '#6e3f1d' },
+    { bg: '#f1eaf7', fg: '#4c2870' },
+    { bg: '#e7f2f5', fg: '#1d4e5f' },
+];
+
+const isLogoImageUrl = (val?: string | null) =>
+    Boolean(val && (/^https?:\/\//i.test(val) || val.startsWith('/') || val.startsWith('data:image/')));
+
+const CompanyLogoBadge: React.FC<{
+    name: string;
+    logo?: string | null;
+    size?: 'sm' | 'md';
+    inverted?: boolean;
+}> = ({ name, logo, size = 'md', inverted = false }) => {
+    const dim = size === 'sm' ? 'h-8 w-8 text-[11px]' : 'h-9 w-9 text-xs';
+    const hash = Array.from(name || 'A').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+    const tone = COMPANY_TONES[hash % COMPANY_TONES.length];
+    const initials = (name || 'AL')
+        .trim()
+        .split(/\s+/)
+        .map((p) => p[0])
+        .slice(0, 2)
+        .join('')
+        .toUpperCase();
+
+    if (isLogoImageUrl(logo)) {
+        return (
+            <span
+                className={`inline-flex ${dim} shrink-0 items-center justify-center overflow-hidden rounded-full border ${
+                    inverted ? 'border-white/20 bg-white' : 'border-zinc-200/90 bg-white'
+                }`}
+            >
+                <img src={logo!} alt={name} className="h-full w-full object-cover" />
+            </span>
+        );
+    }
+
+    return (
+        <span
+            style={inverted ? { background: 'rgba(255,255,255,0.16)', color: '#ffffff' } : { background: tone.bg, color: tone.fg }}
+            className={`inline-flex ${dim} shrink-0 items-center justify-center rounded-full font-semibold tracking-tight`}
+        >
+            {initials}
+        </span>
+    );
+};
+
 const OpsAvatarStack: React.FC<{ participants?: OpsInboxParticipant[] }> = ({ participants = [] }) => {
     const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
     if (!participants.length) return null;
@@ -224,41 +274,44 @@ const AllyoInboxView: React.FC = () => {
                 key={t.id}
                 type="button"
                 onClick={() => setSelectedId(t.id)}
-                className={`w-full px-4 py-3 text-left transition ${
-                    active ? 'bg-zinc-900 text-white' : 'hover:bg-zinc-100 text-zinc-900'
+                className={`flex w-full items-start gap-3 px-4 py-3 text-left transition ${
+                    active ? 'bg-[#1b382f] text-white' : 'hover:bg-zinc-100/80 text-zinc-900'
                 }`}
             >
-                <div className="flex items-center justify-between gap-2">
-                    <span className={`truncate text-[11px] font-semibold uppercase tracking-wide ${active ? 'text-zinc-300' : 'text-emerald-700'}`}>
-                        {t.workspaceName}
-                    </span>
-                    <span className="shrink-0 text-[10px] text-zinc-400">
-                        {formatTime(t.updatedAt)}
-                    </span>
-                </div>
-                <div className="mt-0.5 flex items-center justify-between gap-2">
-                    <strong className="truncate text-xs font-semibold">
-                        {isProject ? t.title : 'Canal direto · Equipe'}
-                    </strong>
-                    {isProject && t.status && (
-                        <span
-                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                                active ? 'bg-white/15 text-zinc-100' : statusPillClass(t.status)
-                            }`}
-                        >
-                            {t.status}
+                <CompanyLogoBadge name={t.workspaceName} logo={t.workspaceLogo} size="md" inverted={active} />
+                <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                        <strong className={`truncate text-[13px] font-semibold ${active ? 'text-white' : 'text-zinc-900'}`}>
+                            {isProject ? t.title : t.workspaceName}
+                        </strong>
+                        <span className={`shrink-0 text-[10.5px] ${active ? 'text-white/65' : 'text-zinc-400'}`}>
+                            {formatTime(t.updatedAt)}
                         </span>
+                    </div>
+                    <div className="mt-0.5 flex items-center justify-between gap-2">
+                        <span className={`truncate text-[11.5px] ${active ? 'text-emerald-200/90' : 'text-zinc-500'}`}>
+                            {isProject ? t.workspaceName : 'Canal direto com a equipe'}
+                        </span>
+                        {isProject && t.status && (
+                            <span
+                                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                    active ? 'bg-white/15 text-zinc-100' : statusPillClass(t.status)
+                                }`}
+                            >
+                                {t.status}
+                            </span>
+                        )}
+                    </div>
+                    {t.lastMessage ? (
+                        <p className={`mt-1 line-clamp-1 text-[11.5px] ${active ? 'text-white/75' : 'text-zinc-500'}`}>
+                            {t.lastMessage.authorName}: {t.lastMessage.text}
+                        </p>
+                    ) : (
+                        <p className={`mt-1 text-[11.5px] ${active ? 'text-white/55' : 'text-zinc-400'}`}>
+                            {isProject ? 'Nenhuma mensagem ainda' : 'Pronto para conversar'}
+                        </p>
                     )}
                 </div>
-                {t.lastMessage ? (
-                    <p className={`mt-1 line-clamp-2 text-[11px] ${active ? 'text-zinc-300' : 'text-zinc-500'}`}>
-                        {t.lastMessage.authorName}: {t.lastMessage.text}
-                    </p>
-                ) : (
-                    <p className={`mt-1 text-[11px] italic ${active ? 'text-zinc-400' : 'text-zinc-400'}`}>
-                        {isProject ? 'Nenhuma mensagem neste projeto ainda.' : 'Canal pronto para falar com o cliente.'}
-                    </p>
-                )}
             </button>
         );
     };
@@ -324,8 +377,11 @@ const AllyoInboxView: React.FC = () => {
                             <>
                                 {filteredClients.length > 0 && (
                                     <div>
-                                        <div className="sticky top-0 z-10 flex items-center gap-1.5 border-b border-zinc-200/80 bg-[#f3f4f2] px-4 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                                            <Building2 size={11} /> Canais de Clientes ({filteredClients.length})
+                                        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-200/70 bg-[#f5f6f4] px-4 py-2 text-[11.5px] font-medium text-zinc-500">
+                                            <span className="inline-flex items-center gap-1.5">
+                                                <Building2 size={12} /> Clientes
+                                            </span>
+                                            <span className="text-[11px] text-zinc-400">{filteredClients.length}</span>
                                         </div>
                                         <div className="divide-y divide-zinc-100">
                                             {filteredClients.map(renderThreadRow)}
@@ -334,11 +390,14 @@ const AllyoInboxView: React.FC = () => {
                                 )}
 
                                 <div>
-                                    <div className="sticky top-0 z-10 flex items-center gap-1.5 border-y border-zinc-200/80 bg-[#f3f4f2] px-4 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                                        <FolderKanban size={11} /> {showCompleted ? `Projetos (${filteredProjects.length})` : `Projetos em aberto (${filteredProjects.length})`}
+                                    <div className="sticky top-0 z-10 flex items-center justify-between border-y border-zinc-200/70 bg-[#f5f6f4] px-4 py-2 text-[11.5px] font-medium text-zinc-500">
+                                        <span className="inline-flex items-center gap-1.5">
+                                            <FolderKanban size={12} /> {showCompleted ? 'Projetos' : 'Projetos em aberto'}
+                                        </span>
+                                        <span className="text-[11px] text-zinc-400">{filteredProjects.length}</span>
                                     </div>
                                     {filteredProjects.length === 0 ? (
-                                        <p className="px-4 py-4 text-[11px] text-zinc-400">
+                                        <p className="px-4 py-4 text-[11.5px] text-zinc-400">
                                             Nenhum projeto em aberto no momento. Projetos concluídos ficam salvos na aba Mensagens de cada tarefa.
                                         </p>
                                     ) : (
@@ -360,13 +419,18 @@ const AllyoInboxView: React.FC = () => {
                     ) : (
                         <>
                             <header className="relative z-20 flex items-center justify-between gap-3 border-b border-zinc-200 px-5 py-3.5">
-                                <div className="min-w-0">
-                                    <span className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
-                                        {selectedThread.workspaceName}
-                                    </span>
-                                    <h3 className="truncate text-sm font-semibold text-zinc-900">
-                                        {selectedThread.sourceType === 'project' ? selectedThread.title : `Canal direto · ${selectedThread.workspaceName}`}
-                                    </h3>
+                                <div className="flex min-w-0 items-center gap-3">
+                                    <CompanyLogoBadge name={selectedThread.workspaceName} logo={selectedThread.workspaceLogo} size="md" />
+                                    <div className="min-w-0">
+                                        <h3 className="truncate text-[14px] font-semibold text-zinc-900">
+                                            {selectedThread.sourceType === 'project' ? selectedThread.title : selectedThread.workspaceName}
+                                        </h3>
+                                        <span className="block truncate text-[11.5px] text-zinc-500">
+                                            {selectedThread.sourceType === 'project'
+                                                ? selectedThread.workspaceName
+                                                : 'Canal direto com a equipe'}
+                                        </span>
+                                    </div>
                                 </div>
                                 <div className="flex shrink-0 items-center gap-3">
                                     <OpsAvatarStack participants={selectedThread.participants} />
