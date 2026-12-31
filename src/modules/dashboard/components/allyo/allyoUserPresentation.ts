@@ -10,9 +10,15 @@ export const ALLYO_CATEGORY_LABELS: Record<AllyoUserCategory, string> = {
     CUSTOMER_SUPPORT: 'Customer Support',
     SQUAD_LEADER: 'Squad Leader',
     ATENDIMENTO: 'Atendimento',
-    CRIATIVO: 'Criativo',
-    CRIATIVO_SMB: 'Criativo SMB',
     ART_DIRECTOR: 'Art Director',
+    GRAPHIC_DESIGNER: 'Graphic Designer',
+    COPYWRITER: 'Copywriter',
+    MOTION_DESIGNER: 'Motion Designer',
+    VIDEO_MAKER: 'Video Maker / Editor de Vídeo',
+    WEB_DEVELOPER: 'Web Developer',
+    VOICEOVER: 'Locução / Áudio',
+    CRIATIVO: 'Criativo (Geral)',
+    CRIATIVO_SMB: 'Criativo SMB',
     CLIENTE: 'Cliente',
 };
 

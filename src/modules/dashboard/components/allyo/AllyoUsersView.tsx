@@ -19,10 +19,26 @@ const CATEGORY_CONFIG: Record<AllyoUserCategory, { label: string; group: Hierarc
     CUSTOMER_SUPPORT: { label: 'Customer Support', group: 'Gestão', level: 3, permission: 'Atende usuários e pode gerenciar projetos e tarefas da operação.' },
     SQUAD_LEADER: { label: 'Squad Leader', group: 'Gestão', level: 3, permission: 'Coordena uma equipe e administra o fluxo das entregas.' },
     ATENDIMENTO: { label: 'Atendimento', group: 'Operação', level: 2, permission: 'Acompanha clientes e pode administrar projetos, briefings, prazos e tarefas.' },
-    CRIATIVO: { label: 'Criativo', group: 'Operação', level: 2, permission: 'Executa as tarefas atribuídas, sem acesso às ações administrativas.' },
-    CRIATIVO_SMB: { label: 'Criativo SMB', group: 'Operação', level: 2, permission: 'Executa tarefas da operação SMB, sem acesso às ações administrativas.' },
-    ART_DIRECTOR: { label: 'Art Director', group: 'Operação', level: 2, permission: 'Executa e orienta entregas de direção de arte, sem alterar a estrutura do projeto.' },
+    ART_DIRECTOR: { label: 'Art Director', group: 'Operação', level: 2, permission: 'Recebe automaticamente Conceito Visual, Storyboard, Design Gráfico, Redes Sociais, Digital e Impressos.' },
+    GRAPHIC_DESIGNER: { label: 'Graphic Designer', group: 'Operação', level: 2, permission: 'Recebe automaticamente tarefas de Design Gráfico, Redes Sociais (Estático/Carrossel), Digital, Criação e Impressos (56 itens do catálogo).' },
+    COPYWRITER: { label: 'Copywriter', group: 'Operação', level: 2, permission: 'Recebe automaticamente todas as tarefas de Copywriting, Roteiro para vídeo (#178), Legendas, Tradução, Revisão, Naming e Slogan (24 itens).' },
+    MOTION_DESIGNER: { label: 'Motion Designer', group: 'Operação', level: 2, permission: 'Recebe automaticamente Vídeo Animado (#245), Vídeo Institucional, Animado, GIF Animado e DOOH Animado (12 itens).' },
+    VIDEO_MAKER: { label: 'Video Maker / Editor de Vídeo', group: 'Operação', level: 2, permission: 'Recebe automaticamente Edição de Vídeo (#246/#176/#222), Edição de Áudio, Legendagem, Transcrição e Vídeos/Avatar via IA (7+ itens).' },
+    WEB_DEVELOPER: { label: 'Web Developer', group: 'Operação', level: 2, permission: 'Recebe automaticamente HTML para Landing Page (#230), HTML E-mail (#231), Montagem de Site/E-mail (#232/#233) e Banner HTML5 (#239).' },
+    VOICEOVER: { label: 'Locução / Áudio', group: 'Operação', level: 2, permission: 'Recebe automaticamente tarefas de Locução (#177) e áudio narrado.' },
+    CRIATIVO: { label: 'Criativo (Geral)', group: 'Operação', level: 2, permission: 'Executa tarefas conforme o cargo/especialidade informado abaixo, sem ações administrativas.' },
+    CRIATIVO_SMB: { label: 'Criativo SMB', group: 'Operação', level: 2, permission: 'Executa tarefas da operação SMB conforme a especialidade informada abaixo.' },
     CLIENTE: { label: 'Cliente', group: 'Cliente', level: 1, permission: 'Acessa somente a empresa e os projetos vinculados.' },
+};
+
+const SPECIALIST_JOB_TITLES: Partial<Record<AllyoUserCategory, string>> = {
+    ART_DIRECTOR: 'Diretor de Arte',
+    GRAPHIC_DESIGNER: 'Graphic Designer',
+    COPYWRITER: 'Copywriter',
+    MOTION_DESIGNER: 'Motion Designer',
+    VIDEO_MAKER: 'Video Maker',
+    WEB_DEVELOPER: 'Web Developer',
+    VOICEOVER: 'Voiceover',
 };
 
 const CATEGORY_GROUPS: HierarchyGroup[] = ['Direção', 'Gestão', 'Operação', 'Cliente'];
@@ -201,7 +217,19 @@ const UserFormModal = ({ isOpen, user, clients, onClose, onSaved }: { isOpen: bo
         } : emptyForm);
     }, [isOpen, user]);
 
-    const update = <K extends keyof typeof form>(field: K, value: (typeof form)[K]) => setForm((current) => ({ ...current, [field]: value }));
+    const update = <K extends keyof typeof form>(field: K, value: (typeof form)[K]) =>
+        setForm((current) => {
+            if (field === 'category') {
+                const nextCategory = value as AllyoUserCategory;
+                const suggestedTitle = SPECIALIST_JOB_TITLES[nextCategory];
+                const knownTitles = new Set(Object.values(SPECIALIST_JOB_TITLES));
+                const nextJobTitle = suggestedTitle && (!current.jobTitle.trim() || knownTitles.has(current.jobTitle.trim()))
+                    ? suggestedTitle
+                    : current.jobTitle;
+                return { ...current, category: nextCategory, jobTitle: nextJobTitle };
+            }
+            return { ...current, [field]: value };
+        });
 
     const submit = async (event: React.FormEvent) => {
         event.preventDefault();
@@ -242,7 +270,18 @@ const UserFormModal = ({ isOpen, user, clients, onClose, onSaved }: { isOpen: bo
                     <AllyoField label="Idioma"><AllyoSelect value={form.language} onChange={(event) => update('language', event.target.value)}><option value="pt-BR">Português (Brasil)</option><option value="en">English</option><option value="es">Español</option></AllyoSelect></AllyoField>
                     {user && <AllyoField label="Status"><AllyoSelect value={form.status} onChange={(event) => update('status', event.target.value as typeof form.status)}><option value="Ativo">Ativo</option><option value="Convite enviado">Convite enviado</option><option value="Inativo">Inativo</option></AllyoSelect></AllyoField>}
                     {clientRequired && <AllyoField label="Empresa contratual" required className="sm:col-span-2"><AllyoSelect required value={form.clientId} onChange={(event) => update('clientId', event.target.value)}><option value="">Selecione a empresa</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</AllyoSelect></AllyoField>}
-                    <AllyoField label="Cargo / especialidade" required={creativeRoleRequired} hint={creativeRoleRequired ? 'usado no direcionamento automático' : 'opcional'}><AllyoInput required={creativeRoleRequired} value={form.jobTitle} onChange={(event) => update('jobTitle', event.target.value)} placeholder={clientRequired ? 'Ex.: Gerente de Marketing' : 'Ex.: Copywriter ou Motion Designer'} /></AllyoField>
+                    <AllyoField label="Cargo / especialidade" required={creativeRoleRequired} hint={creativeRoleRequired ? 'usado no direcionamento automático' : 'preenchido automaticamente pela categoria'}>
+                        <AllyoInput list="allyo-specialist-roles" required={creativeRoleRequired} value={form.jobTitle} onChange={(event) => update('jobTitle', event.target.value)} placeholder={clientRequired ? 'Ex.: Gerente de Marketing' : 'Ex.: Copywriter, Video Maker, Web Developer'} />
+                        <datalist id="allyo-specialist-roles">
+                            <option value="Graphic Designer" />
+                            <option value="Diretor de Arte" />
+                            <option value="Copywriter" />
+                            <option value="Motion Designer" />
+                            <option value="Video Maker" />
+                            <option value="Web Developer" />
+                            <option value="Voiceover" />
+                        </datalist>
+                    </AllyoField>
                     <AllyoField label="Equipe" hint="opcional"><AllyoInput value={form.team} onChange={(event) => update('team', event.target.value)} placeholder={clientRequired ? 'Ex.: Marketing' : 'Ex.: Squad Growth'} /></AllyoField>
                 </div>
             </form>

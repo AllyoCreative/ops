@@ -132,7 +132,13 @@ export type AllyoUserCategory =
     | 'CREATIVE_QUALITY_SPECIALIST'
     | 'CREATIVE_ACCOUNT_SUPPORT'
     | 'CUSTOMER_SUPPORT'
-    | 'ART_DIRECTOR';
+    | 'ART_DIRECTOR'
+    | 'GRAPHIC_DESIGNER'
+    | 'COPYWRITER'
+    | 'MOTION_DESIGNER'
+    | 'VIDEO_MAKER'
+    | 'WEB_DEVELOPER'
+    | 'VOICEOVER';
 
 export interface AllyoUser {
     id: string;
