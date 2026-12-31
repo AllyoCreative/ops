@@ -465,6 +465,7 @@ export interface OpsInboxMessage {
     initials: string;
     text: string;
     createdAt: string;
+    isTeam?: boolean;
     isInternal?: boolean;
 }
 

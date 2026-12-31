@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Archive, Building2, FolderKanban, MessageSquare, RefreshCw, Search, Send } from 'lucide-react';
 import { allyoService, type OpsInboxMessage, type OpsInboxThread } from '../../../../services/allyoService';
 import { socketService } from '../../../../services/socketService';
@@ -34,6 +34,14 @@ const AllyoInboxView: React.FC = () => {
     const [loadingThreads, setLoadingThreads] = useState(true);
     const [loadingMsgs, setLoadingMsgs] = useState(false);
     const [sending, setSending] = useState(false);
+    const chatEndRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const container = chatEndRef.current?.parentElement?.parentElement;
+        if (container) {
+            container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+        }
+    }, [messages.length, selectedId]);
 
     const loadThreads = useCallback(async () => {
         try {
@@ -282,28 +290,46 @@ const AllyoInboxView: React.FC = () => {
                                 )}
                             </header>
 
-                            <div className="custom-scrollbar flex-1 overflow-y-auto space-y-3 p-5 bg-zinc-50/40">
-                                {loadingMsgs ? (
-                                    <p className="text-xs text-zinc-500">Carregando mensagens...</p>
-                                ) : messages.length === 0 ? (
-                                    <p className="text-xs text-zinc-500">Nenhuma mensagem nesta conversa ainda.</p>
-                                ) : (
-                                    messages.map((msg) => (
-                                        <div key={msg.id} className="rounded-xl border border-zinc-200 bg-white p-3.5 shadow-2xs">
-                                            <div className="flex items-center justify-between gap-2 mb-1">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-[10px] font-semibold text-white">
-                                                        {msg.initials || 'AL'}
-                                                    </span>
-                                                    <strong className="text-xs font-semibold text-zinc-900">{msg.authorName}</strong>
-                                                    <span className="text-[11px] text-zinc-400">{msg.authorRole}</span>
+                            <div className="custom-scrollbar flex-1 overflow-y-auto bg-[#f7f8f6] px-6 py-5">
+                                <div className="mx-auto flex w-full max-w-[780px] flex-col gap-3.5">
+                                    {loadingMsgs ? (
+                                        <p className="py-8 text-center text-xs text-zinc-500">Carregando mensagens...</p>
+                                    ) : messages.length === 0 ? (
+                                        <p className="py-8 text-center text-xs text-zinc-400">Nenhuma mensagem nesta conversa ainda.</p>
+                                    ) : (
+                                        messages.map((msg) => {
+                                            const isTeam = msg.isTeam !== undefined
+                                                ? Boolean(msg.isTeam)
+                                                : !(msg.authorRole || '').toLowerCase().includes('cliente');
+                                            return (
+                                                <div key={msg.id} className={`flex flex-col ${isTeam ? 'items-end' : 'items-start'}`}>
+                                                    <div className={`mb-1 flex items-center gap-2 ${isTeam ? 'flex-row-reverse' : ''}`}>
+                                                        {!isTeam && (
+                                                            <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100 text-[10px] font-semibold text-emerald-900">
+                                                                {msg.initials || 'CL'}
+                                                            </span>
+                                                        )}
+                                                        <strong className="text-[11.5px] font-semibold text-zinc-800">{msg.authorName}</strong>
+                                                        {msg.authorRole && (
+                                                            <span className="text-[10.5px] text-zinc-400">{msg.authorRole}</span>
+                                                        )}
+                                                        <span className="text-[10.5px] text-zinc-400">· {formatTime(msg.createdAt)}</span>
+                                                    </div>
+                                                    <div
+                                                        className={`max-w-[72%] whitespace-pre-wrap px-4 py-2.5 text-[13px] leading-relaxed ${
+                                                            isTeam
+                                                                ? 'rounded-2xl rounded-br-sm bg-[#1b382f] text-white shadow-2xs'
+                                                                : 'rounded-2xl rounded-bl-sm border border-zinc-200/90 bg-white text-zinc-800 shadow-2xs'
+                                                        }`}
+                                                    >
+                                                        {msg.text}
+                                                    </div>
                                                 </div>
-                                                <span className="text-[11px] text-zinc-400">{formatTime(msg.createdAt)}</span>
-                                            </div>
-                                            <p className="whitespace-pre-wrap text-xs leading-relaxed text-zinc-700">{msg.text}</p>
-                                        </div>
-                                    ))
-                                )}
+                                            );
+                                        })
+                                    )}
+                                    <div ref={chatEndRef} />
+                                </div>
                             </div>
 
                             <form onSubmit={handleSend} className="flex items-center gap-2 border-t border-zinc-200 p-4 bg-white">
