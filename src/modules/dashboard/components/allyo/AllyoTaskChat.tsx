@@ -25,7 +25,10 @@ const AllyoTaskChat = ({ task, userName }: { task: AllyoTask; userName?: string 
     }, [task.id]);
 
     useEffect(() => {
-        bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        const container = bottomRef.current?.parentElement;
+        if (container) {
+            container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+        }
     }, [history.length]);
 
     // Sincroniza anotações e entregas do servidor
