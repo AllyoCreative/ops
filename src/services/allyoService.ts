@@ -437,10 +437,15 @@ export interface DesignSubmission {
 
 export interface OpsInboxThread {
     id: string;
+    sourceType?: 'client' | 'project';
+    projectId?: string;
     workspaceId: string;
     workspaceName: string;
     title: string;
+    subtitle?: string;
     kind: string;
+    status?: string;
+    completed?: boolean;
     messagesCount: number;
     lastMessage: {
         id: string;
@@ -821,8 +826,18 @@ export const allyoService = {
     /**
      * Lista todas as conversas da Caixa de Entrada (Inbox geral dos clientes)
      */
-    async getInboxThreads(params?: { search?: string; workspaceId?: string }): Promise<{ threads: OpsInboxThread[] }> {
-        const response = await api.get('/ops/inbox', { params });
+    async getInboxThreads(params?: { search?: string; workspaceId?: string; includeCompleted?: boolean }): Promise<{
+        threads: OpsInboxThread[];
+        clientChannels?: OpsInboxThread[];
+        projectThreads?: OpsInboxThread[];
+        completedProjectsCount?: number;
+    }> {
+        const response = await api.get('/ops/inbox', {
+            params: {
+                ...params,
+                ...(params?.includeCompleted ? { includeCompleted: 'true' } : {}),
+            },
+        });
         return response.data;
     },
 
