@@ -6,14 +6,39 @@ import { ALLYO_BORDER, AllyoPageHeader, DataCell } from './AllyoUI';
 import { allyoService, AllyoClient, AllyoUser } from '../../../../services/allyoService';
 import { AllyoField, AllyoInput, AllyoPrimaryButton, AllyoSecondaryButton, AllyoSelect, AllyoTextarea, AllyoToggle } from './AllyoForm';
 import AllyoUserPicker from './AllyoUserPicker';
-import { allyoUserRoleLabel } from './allyoUserPresentation';
+import { allyoUserRoleLabel, isAssignableAllyoUser } from './allyoUserPresentation';
 import { AllyoBrandBrainDrawer } from './AllyoBrandBrainDrawer';
+
+type TeamSlotKey = 'camId' | 'casId' | 'designId' | 'copyId' | 'motionId' | 'videoId' | 'webId' | 'voiceId';
+
+const userProfileText = (user: AllyoUser) => `${user.jobTitle || ''} ${user.category || ''} ${user.role || ''}`.toLocaleLowerCase('pt-BR');
+
+const TEAM_SLOT_MATCHERS: Record<TeamSlotKey, (user: AllyoUser) => boolean> = {
+    camId: (u) => ['CREATIVE_ACCOUNT_MANAGER', 'ATENDIMENTO', 'ADMIN_ATENDIMENTO', 'SQUAD_LEADER'].includes(u.category) || /\bcam\b|account\s*manager|atendimento/i.test(userProfileText(u)),
+    casId: (u) => ['CREATIVE_ACCOUNT_SUPPORT', 'CUSTOMER_SUPPORT'].includes(u.category) || /\bcas\b|account\s*support|suporte/i.test(userProfileText(u)),
+    designId: (u) => ['ART_DIRECTOR', 'GRAPHIC_DESIGNER'].includes(u.category) || /(diretor(?:a)?\s+de\s+arte|art\s*director|graphic\s*designer|designer\s+gr[aá]fico)/i.test(userProfileText(u)),
+    copyId: (u) => u.category === 'COPYWRITER' || /(copywriter|copy|redator|redatora|conte[uú]do)/i.test(userProfileText(u)),
+    motionId: (u) => u.category === 'MOTION_DESIGNER' || /(motion\s*designer|motion|animador)/i.test(userProfileText(u)),
+    videoId: (u) => u.category === 'VIDEO_MAKER' || /(video\s*maker|videomaker|editor(?:a)?\s+de\s+v[ií]deo|edi[cç][aã]o\s+de\s+v[ií]deo|filmmaker)/i.test(userProfileText(u)),
+    webId: (u) => u.category === 'WEB_DEVELOPER' || /(web\s*developer|desenvolvedor|dev\b|front-?end|html)/i.test(userProfileText(u)),
+    voiceId: (u) => u.category === 'VOICEOVER' || /(voiceover|locutor|locutora|locu[cç][aã]o|narrador)/i.test(userProfileText(u)),
+};
+
+const CREATIVE_SLOTS: Array<{ key: Exclude<TeamSlotKey, 'camId' | 'casId'>; label: string; hint: string }> = [
+    { key: 'designId', label: 'Design Gráfico / Art Director', hint: 'estáticos, carrossel, LP, impressos' },
+    { key: 'copyId', label: 'Copywriter', hint: 'copy, roteiro, legendas, revisão' },
+    { key: 'motionId', label: 'Motion Designer', hint: 'vídeo animado, GIF, DOOH' },
+    { key: 'videoId', label: 'Video Maker / Editor', hint: 'edição de vídeo/áudio, legendagem' },
+    { key: 'webId', label: 'Web Developer', hint: 'HTML LP, e-mail, montagem site' },
+    { key: 'voiceId', label: 'Locução / Áudio', hint: 'locução e áudio narrado' },
+];
 
 const emptyClientForm = {
     name: '', legalName: '', document: '', segment: '', area: '', tier: '2' as '1' | '2' | '3',
     monthlyCredits: '20', contractStart: '', contractEnd: '', cam: '', responsibleEmail: '', logo: '',
     fileNamingPattern: '{{client_name}}_{{project_name}}_{{task_id}}', aiRestricted: false,
     requireTwoFactor: false, billingStatus: 'OK' as 'OK' | 'Aviso' | 'Bloqueado', notes: '', creativeDirection: '', teamMemberIds: [] as string[],
+    camId: '', casId: '', designId: '', copyId: '', motionId: '', videoId: '', webId: '', voiceId: '', extraMemberIds: [] as string[],
     planName: 'Personalizado', contractStatus: 'VIGENTE' as 'VIGENTE' | 'EM_RENOVACAO' | 'SUSPENSO' | 'ENCERRADO',
     planStatus: 'ATIVO' as 'ATIVO' | 'PAUSADO' | 'CANCELADO', boosterIncluded: false,
     monthlyBoosterUnits: '0', simultaneousTaskLimit: '1',
@@ -70,19 +95,54 @@ const clientTeamMemberIds = (client: AllyoClient, users: AllyoUser[]) => {
         .map((user) => user.id);
 };
 
-const clientToForm = (client: AllyoClient, users: AllyoUser[] = []) => ({
-    name: client.name || '', legalName: client.legalName || '', document: client.document || '', segment: client.segment || '', area: client.area || '', tier: (client.tier || '2') as '1' | '2' | '3',
-    monthlyCredits: String(client.monthlyCredits || 1), contractStart: client.contractStart || '', contractEnd: client.contractEndDate || '', cam: client.cam === 'Não definido' ? '' : client.cam || '', responsibleEmail: client.responsibleEmail || '', logo: client.logo || '',
-    fileNamingPattern: client.fileNamingPattern || '{{client_name}}_{{project_name}}_{{task_id}}', aiRestricted: Boolean(client.aiRestricted),
-    requireTwoFactor: Boolean(client.requireTwoFactor), billingStatus: (client.billingStatus || 'OK') as 'OK' | 'Aviso' | 'Bloqueado', notes: client.notes || '', creativeDirection: client.creativeDirection || '',
-    teamMemberIds: clientTeamMemberIds(client, users),
-    planName: client.operationalPolicy?.planName || 'Personalizado',
-    contractStatus: client.operationalPolicy?.contractStatus || 'VIGENTE',
-    planStatus: client.operationalPolicy?.planStatus || 'ATIVO',
-    boosterIncluded: client.operationalPolicy?.boosterIncluded ?? ((client.operationalPolicy?.monthlyBoosterUnits || 0) > 0),
-    monthlyBoosterUnits: String(client.operationalPolicy?.monthlyBoosterUnits ?? 0),
-    simultaneousTaskLimit: String(client.operationalPolicy?.simultaneousTaskLimit ?? 1),
-});
+const clientToForm = (client: AllyoClient, users: AllyoUser[] = []) => {
+    const memberIds = clientTeamMemberIds(client, users);
+    const byId = new Map(users.map((u) => [u.id, u]));
+    const members = memberIds.map((id) => byId.get(id)).filter((u): u is AllyoUser => Boolean(u));
+    const camNameNorm = normalizedPersonKey(client.cam === 'Não definido' ? '' : client.cam);
+    const usedIds = new Set<string>();
+
+    const pickSlot = (slot: TeamSlotKey, preferredByName?: string) => {
+        if (preferredByName) {
+            const byName = users.find((u) => isAssignableAllyoUser(u) && normalizedPersonKey(u.name) === preferredByName);
+            if (byName) {
+                usedIds.add(byName.id);
+                return byName.id;
+            }
+        }
+        const matched = members.find((u) => !usedIds.has(u.id) && TEAM_SLOT_MATCHERS[slot](u));
+        if (matched) {
+            usedIds.add(matched.id);
+            return matched.id;
+        }
+        return '';
+    };
+
+    const camId = pickSlot('camId', camNameNorm);
+    const casId = pickSlot('casId');
+    const designId = pickSlot('designId');
+    const copyId = pickSlot('copyId');
+    const motionId = pickSlot('motionId');
+    const videoId = pickSlot('videoId');
+    const webId = pickSlot('webId');
+    const voiceId = pickSlot('voiceId');
+    const extraMemberIds = memberIds.filter((id) => !usedIds.has(id));
+
+    return {
+        name: client.name || '', legalName: client.legalName || '', document: client.document || '', segment: client.segment || '', area: client.area || '', tier: (client.tier || '2') as '1' | '2' | '3',
+        monthlyCredits: String(client.monthlyCredits || 1), contractStart: client.contractStart || '', contractEnd: client.contractEndDate || '', cam: client.cam === 'Não definido' ? '' : client.cam || '', responsibleEmail: client.responsibleEmail || '', logo: client.logo || '',
+        fileNamingPattern: client.fileNamingPattern || '{{client_name}}_{{project_name}}_{{task_id}}', aiRestricted: Boolean(client.aiRestricted),
+        requireTwoFactor: Boolean(client.requireTwoFactor), billingStatus: (client.billingStatus || 'OK') as 'OK' | 'Aviso' | 'Bloqueado', notes: client.notes || '', creativeDirection: client.creativeDirection || '',
+        teamMemberIds: memberIds,
+        camId, casId, designId, copyId, motionId, videoId, webId, voiceId, extraMemberIds,
+        planName: client.operationalPolicy?.planName || 'Personalizado',
+        contractStatus: client.operationalPolicy?.contractStatus || 'VIGENTE',
+        planStatus: client.operationalPolicy?.planStatus || 'ATIVO',
+        boosterIncluded: client.operationalPolicy?.boosterIncluded ?? ((client.operationalPolicy?.monthlyBoosterUnits || 0) > 0),
+        monthlyBoosterUnits: String(client.operationalPolicy?.monthlyBoosterUnits ?? 0),
+        simultaneousTaskLimit: String(client.operationalPolicy?.simultaneousTaskLimit ?? 1),
+    };
+};
 
 const AllyoClientsView = ({ mode }: { mode: 'assigned' | 'management' }) => {
     const canManage = mode === 'management';
@@ -373,16 +433,48 @@ const ClientFormModal = ({ isOpen, client, users, onClose, onSaved }: { isOpen: 
         reader.readAsDataURL(file);
     };
 
+    const assignableUsers = users.filter(isAssignableAllyoUser);
+    const allSelectedTeamIds = Array.from(new Set([
+        form.camId, form.casId, form.designId, form.copyId, form.motionId,
+        form.videoId, form.webId, form.voiceId, ...form.extraMemberIds,
+    ].filter(Boolean)));
+
+    const renderSlotSelect = (slotKey: TeamSlotKey, value: string, onChangeValue: (next: string) => void) => {
+        const matcher = TEAM_SLOT_MATCHERS[slotKey];
+        const recommended = assignableUsers.filter(matcher);
+        const others = assignableUsers.filter((u) => !matcher(u));
+        return (
+            <AllyoSelect value={value} onChange={(event) => onChangeValue(event.target.value)}>
+                <option value="">Não definido</option>
+                {recommended.length > 0 && (
+                    <optgroup label="Especialistas disponíveis">
+                        {recommended.map((u) => (
+                            <option key={u.id} value={u.id}>{u.name} · {allyoUserRoleLabel(u)}</option>
+                        ))}
+                    </optgroup>
+                )}
+                {others.length > 0 && (
+                    <optgroup label={recommended.length > 0 ? 'Outros usuários internos' : 'Usuários internos ativos'}>
+                        {others.map((u) => (
+                            <option key={u.id} value={u.id}>{u.name} · {allyoUserRoleLabel(u)}</option>
+                        ))}
+                    </optgroup>
+                )}
+            </AllyoSelect>
+        );
+    };
+
     const submit = async (event: React.FormEvent) => {
         event.preventDefault();
-        if (form.teamMemberIds.length === 0) {
-            addToast({ type: 'warning', title: 'Defina a equipe inicial', message: 'Selecione ao menos um usuário interno para receber os projetos e tarefas desta empresa.' });
+        if (allSelectedTeamIds.length === 0) {
+            addToast({ type: 'warning', title: 'Defina a equipe inicial', message: 'Selecione ao menos o CAM ou um especialista criativo para receber os projetos desta empresa.' });
             return;
         }
         if (form.boosterIncluded && (!Number.isInteger(Number(form.monthlyBoosterUnits)) || Number(form.monthlyBoosterUnits) < 1)) {
             addToast({ type: 'warning', title: 'Informe os Boosters do contrato', message: 'Defina quantos Boosters estão incluídos em cada ciclo.' });
             return;
         }
+        const selectedCamUser = assignableUsers.find((u) => u.id === form.camId);
         setIsSaving(true);
         try {
             const payload = {
@@ -390,12 +482,12 @@ const ClientFormModal = ({ isOpen, client, users, onClose, onSaved }: { isOpen: 
                 document: form.document.trim() || undefined, segment: form.segment,
                 area: form.area || undefined, tier: form.tier, monthlyCredits: Number(form.monthlyCredits),
                 contractStart: form.contractStart || undefined, contractEnd: form.contractEnd || undefined,
-                cam: form.cam.trim() || undefined, responsibleEmail: form.responsibleEmail.trim() || undefined,
+                cam: selectedCamUser?.name || form.cam.trim() || undefined, responsibleEmail: form.responsibleEmail.trim() || undefined,
                 logo: form.logo || undefined, fileNamingPattern: form.fileNamingPattern.trim() || undefined,
                 aiRestricted: form.aiRestricted, requireTwoFactor: form.requireTwoFactor,
                 billingStatus: form.billingStatus, notes: form.notes.trim() || undefined,
                 creativeDirection: form.creativeDirection.trim() || undefined,
-                teamMemberIds: form.teamMemberIds,
+                teamMemberIds: allSelectedTeamIds,
                 operationalPolicy: {
                     planName: form.planName.trim() || 'Personalizado',
                     contractStatus: form.contractStatus,
@@ -446,7 +538,6 @@ const ClientFormModal = ({ isOpen, client, users, onClose, onSaved }: { isOpen: 
                         {selectedPlanPreset === 'Personalizado' && <AllyoField label="Nome do plano personalizado" required><AllyoInput required value={form.planName === 'Personalizado' ? '' : form.planName} onChange={(event) => update('planName', event.target.value || 'Personalizado')} placeholder="Ex.: Enterprise Brasil" /></AllyoField>}
                         <AllyoField label="Status do plano" required><AllyoSelect value={form.planStatus} onChange={(event) => update('planStatus', event.target.value as typeof form.planStatus)}><option value="ATIVO">Ativo</option><option value="PAUSADO">Pausado</option><option value="CANCELADO">Cancelado</option></AllyoSelect></AllyoField>
                         <AllyoField label="Tarefas simultâneas" required><AllyoInput required type="number" min="1" value={form.simultaneousTaskLimit} onChange={(event) => update('simultaneousTaskLimit', event.target.value)} /></AllyoField>
-                        <AllyoField label="CAM responsável" hint="opcional" className="lg:col-span-2"><AllyoInput value={form.cam} onChange={(event) => update('cam', event.target.value)} placeholder="Nome do responsável de atendimento" /></AllyoField>
                         <AllyoField label="Inadimplência"><AllyoSelect value={form.billingStatus} onChange={(event) => update('billingStatus', event.target.value as 'OK' | 'Aviso' | 'Bloqueado')}><option value="OK">OK</option><option value="Aviso">Aviso</option><option value="Bloqueado">Bloqueado</option></AllyoSelect></AllyoField>
                     </div>
                     <div className="mt-4 grid items-start gap-4 sm:grid-cols-2">
@@ -455,10 +546,43 @@ const ClientFormModal = ({ isOpen, client, users, onClose, onSaved }: { isOpen: 
                     </div>
                 </FormSection>
 
-                <FormSection title="Equipe padrão para novas demandas" description="Esta equipe será usada somente em projetos e tarefas criados depois desta alteração. Projetos e tarefas existentes não serão modificados; neles, a troca continua sendo manual.">
-                    <AllyoField label="Responsáveis internos padrão" required hint="busque pelo nome cadastrado">
-                        <AllyoUserPicker users={users} selectedIds={form.teamMemberIds} onChange={(ids) => update('teamMemberIds', ids)} placeholder="Busque Art Director, Copywriter, Motion Designer…" />
-                    </AllyoField>
+                <FormSection title="Equipe padrão para novas demandas" description="Define o CAM, o CAS e o squad criativo por especialidade. Novas tarefas serão direcionadas automaticamente para a pessoa certa de cada disciplina.">
+                    <div className="space-y-5">
+                        <div className="rounded-[12px] border border-[#e5e8df] bg-[#fafbf8] p-4 dark:border-zinc-800 dark:bg-zinc-950/60">
+                            <span className="mb-3 block text-[10px] font-bold uppercase tracking-[.08em] text-[#718548]">Gestão e suporte da conta</span>
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <AllyoField label="CAM responsável" hint="atendimento e gestão da conta">
+                                    {renderSlotSelect('camId', form.camId, (next) => {
+                                        const u = assignableUsers.find((item) => item.id === next);
+                                        setForm((curr) => ({ ...curr, camId: next, cam: u?.name || '' }));
+                                    })}
+                                </AllyoField>
+                                <AllyoField label="CAS (Suporte de conta)" hint="acompanha chats e tarefas">
+                                    {renderSlotSelect('casId', form.casId, (next) => update('casId', next))}
+                                </AllyoField>
+                            </div>
+                        </div>
+
+                        <div>
+                            <span className="mb-3 block text-[10px] font-bold uppercase tracking-[.08em] text-[#718548]">Squad criativo por especialidade</span>
+                            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                {CREATIVE_SLOTS.map((slot) => (
+                                    <AllyoField key={slot.key} label={slot.label} hint={slot.hint}>
+                                        {renderSlotSelect(slot.key, form[slot.key], (next) => update(slot.key, next))}
+                                    </AllyoField>
+                                ))}
+                            </div>
+                        </div>
+
+                        <AllyoField label="Integrantes adicionais de apoio" hint="opcional · CQS, 2º designer ou suporte extra">
+                            <AllyoUserPicker
+                                users={assignableUsers.filter((u) => ![form.camId, form.casId, form.designId, form.copyId, form.motionId, form.videoId, form.webId, form.voiceId].includes(u.id))}
+                                selectedIds={form.extraMemberIds}
+                                onChange={(ids) => update('extraMemberIds', ids)}
+                                placeholder="Adicionar CQS ou outro integrante extra…"
+                            />
+                        </AllyoField>
+                    </div>
                 </FormSection>
 
                 <FormSection title="Regras da conta">
