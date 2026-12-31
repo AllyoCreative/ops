@@ -24,13 +24,13 @@ const TEAM_SLOT_MATCHERS: Record<TeamSlotKey, (user: AllyoUser) => boolean> = {
     voiceId: (u) => u.category === 'VOICEOVER' || /(voiceover|locutor|locutora|locu[cç][aã]o|narrador)/i.test(userProfileText(u)),
 };
 
-const CREATIVE_SLOTS: Array<{ key: Exclude<TeamSlotKey, 'camId' | 'casId'>; label: string; hint: string }> = [
-    { key: 'designId', label: 'Design Gráfico / Art Director', hint: 'estáticos, carrossel, LP, impressos' },
-    { key: 'copyId', label: 'Copywriter', hint: 'copy, roteiro, legendas, revisão' },
-    { key: 'motionId', label: 'Motion Designer', hint: 'vídeo animado, GIF, DOOH' },
-    { key: 'videoId', label: 'Video Maker / Editor', hint: 'edição de vídeo/áudio, legendagem' },
-    { key: 'webId', label: 'Web Developer', hint: 'HTML LP, e-mail, montagem site' },
-    { key: 'voiceId', label: 'Locução / Áudio', hint: 'locução e áudio narrado' },
+const CREATIVE_SLOTS: Array<{ key: Exclude<TeamSlotKey, 'camId' | 'casId'>; label: string }> = [
+    { key: 'designId', label: 'Design Gráfico / Art Director' },
+    { key: 'copyId', label: 'Copywriter' },
+    { key: 'motionId', label: 'Motion Designer' },
+    { key: 'videoId', label: 'Video Maker / Editor' },
+    { key: 'webId', label: 'Web Developer' },
+    { key: 'voiceId', label: 'Locução / Áudio' },
 ];
 
 const emptyClientForm = {
@@ -551,13 +551,13 @@ const ClientFormModal = ({ isOpen, client, users, onClose, onSaved }: { isOpen: 
                         <div className="rounded-[12px] border border-[#e5e8df] bg-[#fafbf8] p-4 dark:border-zinc-800 dark:bg-zinc-950/60">
                             <span className="mb-3 block text-[10px] font-bold uppercase tracking-[.08em] text-[#718548]">Gestão e suporte da conta</span>
                             <div className="grid gap-4 sm:grid-cols-2">
-                                <AllyoField label="CAM responsável" hint="atendimento e gestão da conta">
+                                <AllyoField label="CAM responsável">
                                     {renderSlotSelect('camId', form.camId, (next) => {
                                         const u = assignableUsers.find((item) => item.id === next);
                                         setForm((curr) => ({ ...curr, camId: next, cam: u?.name || '' }));
                                     })}
                                 </AllyoField>
-                                <AllyoField label="CAS (Suporte de conta)" hint="acompanha chats e tarefas">
+                                <AllyoField label="CAS (Suporte de conta)">
                                     {renderSlotSelect('casId', form.casId, (next) => update('casId', next))}
                                 </AllyoField>
                             </div>
@@ -567,7 +567,7 @@ const ClientFormModal = ({ isOpen, client, users, onClose, onSaved }: { isOpen: 
                             <span className="mb-3 block text-[10px] font-bold uppercase tracking-[.08em] text-[#718548]">Squad criativo por especialidade</span>
                             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                 {CREATIVE_SLOTS.map((slot) => (
-                                    <AllyoField key={slot.key} label={slot.label} hint={slot.hint}>
+                                    <AllyoField key={slot.key} label={slot.label}>
                                         {renderSlotSelect(slot.key, form[slot.key], (next) => update(slot.key, next))}
                                     </AllyoField>
                                 ))}
