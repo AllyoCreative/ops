@@ -364,7 +364,7 @@ export const VersionBundle = ({
                     accept={approvalAccept}
                     onUploadFile={onUploadApprovalFile}
                     disabled={disabled}
-                    disabledReason={disabledReason}
+                    disabledReason="Inicie a tarefa para anexar"
                     ordered={isOrderedSequence}
                     expectedCount={isOrderedSequence ? expectedApprovalFiles : undefined}
                 />
@@ -377,7 +377,7 @@ export const VersionBundle = ({
                     accept={sourceAccept}
                     onUploadFile={onUploadSourceFile}
                     disabled={disabled}
-                    disabledReason={disabledReason}
+                    disabledReason="Inicie a tarefa para anexar"
                     optional={!sourceRequired}
                     allowExternalUrl={allowSourceLink}
                 />

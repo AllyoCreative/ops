@@ -264,7 +264,19 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
     const taskItemCount = getAllyoTaskItemCount(presentationTask, taskPresentation, catalogStructuredQuantity);
     const isClientView = permissionsLoaded && !canManageTask && (viewerCategory === 'CLIENTE' || viewerCategory === null);
     const filteredCreativeDirection = (Array.isArray(task.briefing?.creativeDirection) ? task.briefing.creativeDirection : [])
-        .filter((item) => typeof item === 'string' && !isReferenceOrLinkItem(item));
+        .filter((item) => typeof item === 'string' && !isReferenceOrLinkItem(item) && !/^tom\s*:/i.test(item.trim()));
+
+    const clientApprovalLabel = Array.isArray(task.briefing?.formats) && task.briefing.formats.length > 0
+        ? task.briefing.formats.map((f) => String(f).replace(/^\./, '').toUpperCase()).join(', ')
+        : (deliveryProfile?.approvalLabel || taskPresentation.approval);
+    const clientEditableLabel = (task.briefing as any)?.editableFormat
+        ? String((task.briefing as any).editableFormat).trim()
+        : (deliveryProfile?.sourceLabel || taskPresentation.editable);
+    const clientChannelLabel = (task.briefing as any)?.channels ? String((task.briefing as any).channels).trim() : '';
+    const clientDimensionLabel = (task.briefing as any)?.dimensions ? String((task.briefing as any).dimensions).trim() : '';
+    const taskBoosterUnits = Number(task.boosterUnits || 0);
+    const taskBoosterCredits = Number(task.boosterCredits || taskBoosterUnits || 0);
+    const baseTaskCredits = taskBoosterCredits > 0 ? Math.max(0.01, Number((task.credits - taskBoosterCredits).toFixed(2))) : task.credits;
 
     const briefing = task.briefing
         ? [
@@ -703,7 +715,19 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
 
             <section className={`sticky top-[75px] z-30 flex flex-wrap items-center gap-x-6 gap-y-3 border-b bg-white/95 px-5 py-3 backdrop-blur-sm sm:px-[30px] dark:bg-zinc-950/95 ${ALLYO_BORDER}`}>
                 <div className="flex items-center gap-[10px]"><span className="text-sm text-[#a4a4a4]">Status</span>{isCurrentlyBlocked || isInactive || isClientView || !permissionsLoaded ? <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f1f2ef] px-3 py-2 text-xs font-semibold text-[#737a72] dark:bg-zinc-800 dark:text-zinc-300"><span className={`h-1.5 w-1.5 rounded-full ${isInactive ? 'bg-red-400' : status === 'Em revisão' ? 'bg-amber-400' : 'bg-[#8e958d]'}`} />{isInactive ? 'Inativa' : isCurrentlyBlocked ? 'Bloqueada' : status}</span> : <FilterSelect label="Status" value={status} options={statusOptions} onChange={updateStatus} includeAll={false} />}</div>
-                <MetaItem label="Créditos da tarefa" value={formatTaskCredits(task.credits)} />
+                <MetaItem
+                    label="Créditos da tarefa"
+                    value={
+                        taskBoosterUnits > 0 ? (
+                            <span className="inline-flex items-center gap-1.5">
+                                <span>{formatTaskCredits(baseTaskCredits)}</span>
+                                <span className="inline-flex items-center rounded-full bg-[#fef3c7] px-2 py-0.5 text-[11px] font-semibold text-[#92400e]">
+                                    +{taskBoosterCredits} cr Booster
+                                </span>
+                            </span>
+                        ) : formatTaskCredits(task.credits)
+                    }
+                />
                 <MetaItem label="Deadline" value={`${task.deadline}, ${task.time}`} icon={<Clock3 size={14} />} />
                 <div className="flex items-center gap-[10px]"><span className="text-sm text-[#a4a4a4]">Equipe</span><span className="flex -space-x-2"><Avatar initials="MA" color="bg-[#9db669]" /><Avatar initials="LC" color="bg-[#2a2ad7]" /><Avatar initials="JA" color="bg-[#fd6b32]" /></span></div>
                 <div className="ml-auto flex items-center gap-2 sm:gap-3">
@@ -779,7 +803,7 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
                         </div>
                     </div>
                 )}<div className={`flex flex-wrap items-center gap-2 border-b px-5 py-4 text-sm text-[#a4a4a4] sm:px-[30px] ${ALLYO_BORDER}`}>
-                {isMultiDeliverable ? <><span>Isso é uma solicitação com</span><Tag>{task.deliverables?.length} entregas</Tag><span>com aprovação individual</span><Tag>{deliveryProfile?.approvalLabel || taskPresentation.approval}</Tag>{sourceRequired && <><span>e um pacote final de</span><Tag>{deliveryProfile?.sourceLabel || taskPresentation.editable}</Tag></>}</> : <><span>Isso é uma solicitação para</span><Tag>{taskPresentation.label}</Tag><span>com</span><Tag>{taskItemCount} {taskPresentation.itemLabel}{taskItemCount === 1 ? '' : 's'}</Tag><span>para aprovação em</span><Tag>{deliveryProfile?.approvalLabel || taskPresentation.approval}</Tag>{sourceRequired && <><span>e</span><Tag>{deliveryProfile?.sourceLabel || taskPresentation.editable}</Tag></>}</>}
+                {isMultiDeliverable ? <><span>Isso é uma solicitação com</span><Tag>{task.deliverables?.length} entregas</Tag><span>com aprovação individual</span><Tag>{clientApprovalLabel}</Tag>{sourceRequired && <><span>e um pacote final de</span><Tag>{clientEditableLabel}</Tag></>}</> : <><span>Isso é uma solicitação para</span><Tag>{taskPresentation.label}</Tag><span>com</span><Tag>{taskItemCount} {taskPresentation.itemLabel}{taskItemCount === 1 ? '' : 's'}</Tag>{(clientChannelLabel || clientDimensionLabel) && <><span>para</span><Tag>{[clientChannelLabel, clientDimensionLabel].filter(Boolean).join(' · ')}</Tag></>}<span>para aprovação em</span><Tag>{clientApprovalLabel}</Tag>{sourceRequired && <><span>e</span><Tag>{clientEditableLabel}</Tag></>}</>}
             </div>
 
             {project && liveDemand && permissionsLoaded && <AllyoProjectFlow
@@ -802,7 +826,7 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
                     <CollapsibleSection title="Descrição" open={descriptionOpen} onToggle={() => setDescriptionOpen((value) => !value)}>
                         <div className="space-y-5 text-sm leading-6 text-[#777] dark:text-zinc-400">
                             {briefing.map((block) => <BriefingBlock key={block.title} title={block.title} items={block.items} />)}
-                            <BriefingBlock title="4. Identidade visual" items={['Usar paleta, tipografia e logos oficiais do cliente', 'Manter consistência com os materiais já aprovados']} />
+                            <BriefingBlock title={`${briefing.length + 1}. Identidade visual`} items={['Usar paleta, tipografia e logos oficiais do cliente', 'Manter consistência com os materiais já aprovados']} />
                         </div>
                     </CollapsibleSection>
 
@@ -927,8 +951,8 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
                             expectedApprovalFiles={isCarouselSequence ? taskItemCount : 1}
                             approvalAcceptOverride={deliveryProfile?.approvalAccept}
                             sourceAcceptOverride={deliveryProfile?.sourceAccept}
-                            approvalDescriptionOverride={deliveryProfile ? `Material final conforme o catálogo · ${deliveryProfile.approvalLabel}` : undefined}
-                            sourceDescriptionOverride={deliveryProfile ? `${sourceRequired ? 'Fonte de trabalho obrigatória' : 'Opcional para este produto'} · ${deliveryProfile.sourceLabel}` : undefined}
+                            approvalDescriptionOverride={clientApprovalLabel ? `Material final solicitado · ${clientApprovalLabel}` : undefined}
+                            sourceDescriptionOverride={clientEditableLabel ? `${sourceRequired ? 'Fonte de trabalho obrigatória' : 'Opcional para este produto'} · ${clientEditableLabel}` : undefined}
                             sourceRequired={sourceRequired}
                             allowSourceLink={deliveryProfile?.allowSourceLink}
                             disabled={!isTaskInProgress || !isCurrentVersionSelected}
@@ -1002,20 +1026,6 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
                             )}
                         </div>
                         <AllyoTaskResources resources={taskResources} onOpenTask={openReferencedTask} />
-                        <button
-                            type="button"
-                            onClick={() => {
-                                if (liveDemand?.workspace?.id) setBrandBrainDrawerOpen(true);
-                                else setBrandKitOpen((value) => !value);
-                            }}
-                            className={`flex w-full items-center justify-between border-b p-5 text-left transition hover:bg-[#f6f8f1] dark:hover:bg-zinc-900/50 ${ALLYO_BORDER}`}
-                        >
-                            <span className="flex items-center gap-2 font-season text-base">
-                                <Palette size={15} className="text-[#739044]" /> Brand Brain
-                            </span>
-                            {liveDemand?.workspace?.id ? <span className="text-xs font-semibold text-[#739044]">Abrir</span> : brandKitOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                        </button>
-                        {brandKitOpen && !liveDemand?.workspace?.id && <div className={`border-b px-5 py-4 text-xs leading-5 text-[#7f7f7f] dark:text-zinc-400 ${ALLYO_BORDER}`}><p>Logo principal e negativo</p><p>Paleta: verde, grafite e branco</p><p>Tipografia: Plus Jakarta Sans</p></div>}
                     </div>
                 </aside>
             </div></div>

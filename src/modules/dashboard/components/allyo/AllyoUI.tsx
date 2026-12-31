@@ -61,6 +61,7 @@ export interface AllyoTask {
     deadlineAt?: string | null;
     originalDeadlineAt?: string | null;
     boosterUnits?: number;
+    boosterCredits?: number;
     boosterPending?: boolean;
     delivery?: string | null;
     version?: string | null;
@@ -183,7 +184,8 @@ export function mapDemandToTasks(demand: any): AllyoTask[] {
         dependencyBlocked: Boolean(task.dependencyBlocked),
         deadlineAt: task.deadlineAt || demand.deadline || null,
         originalDeadlineAt: task.originalDeadlineAt || null,
-        boosterUnits: Number(task.booster?.approvedUnits || 0),
+        boosterUnits: Number(task.booster?.approvedUnits || task.briefing?.boosterUnits || 0),
+        boosterCredits: Number(task.booster?.credits ?? task.briefing?.boosterCredits ?? task.booster?.approvedUnits ?? 0),
         boosterPending: Boolean(task.booster?.pendingRequest),
         delivery: task.delivery,
         version: task.version,
