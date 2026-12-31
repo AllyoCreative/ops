@@ -3,11 +3,13 @@ import React from 'react';
 const CONTROL = 'mt-2 h-11 w-full rounded-[10px] border border-[#dedede] bg-white px-3 text-sm text-black outline-none transition focus:border-[#9db669] focus:ring-2 focus:ring-[#9db669]/20 disabled:cursor-not-allowed disabled:bg-[#f5f5f2] disabled:text-[#999] dark:border-zinc-700 dark:bg-zinc-900 dark:text-white dark:disabled:bg-zinc-800';
 
 export const AllyoField = ({ label, required = false, hint, children, className = '' }: { label: string; required?: boolean; hint?: string; children: React.ReactNode; className?: string }) => (
-    <label className={`block text-xs font-semibold text-[#252525] dark:text-zinc-200 ${className}`}>
-        <span>{label}{required && <span className="ml-1 text-[#739044]">*</span>}</span>
-        {hint && <span className="ml-1 font-normal text-[#999]">{hint}</span>}
+    <div className={`block text-xs font-semibold text-[#252525] dark:text-zinc-200 ${className}`}>
+        <div className="leading-4">
+            <span>{label}{required && <span className="ml-1 text-[#739044]">*</span>}</span>
+            {hint && <span className="ml-1 font-normal text-[#999]">{hint}</span>}
+        </div>
         {children}
-    </label>
+    </div>
 );
 
 export const AllyoInput = (props: React.InputHTMLAttributes<HTMLInputElement>) => <input {...props} className={`${CONTROL} ${props.className || ''}`} />;
