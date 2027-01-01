@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Clock, Download, Lock } from 'lucide-react';
+import {
+    ArrowUpCircle,
+    Check,
+    Clock,
+    Download,
+    FileSearch,
+    Lock,
+    RotateCw,
+    Zap,
+} from 'lucide-react';
+import Modal from '../../../../components/common/Modal';
 import { ALLYO_BORDER, AllyoPageHeader, FilterSelect } from './AllyoUI';
 import { allyoService, type AllyoDemand, type EarningsRulesConfig, type EarningsTier } from '../../../../services/allyoService';
 import { normalizeAllyoTaskStatus, payableTaskIdsAfterStackClosure } from './allyoOperationalPolicy';
@@ -11,9 +21,15 @@ interface DeliveryRow {
     title: string;
     projectName: string;
     approvedAt: string;
+    approvedDateTime: string;
+    monthKey: string;
+    monthLabel: string;
     versions: number;
     credits: number;
+    baseCredits: number;
     boosters: number;
+    boosterCredits: number;
+    boosterHoursSaved: number;
     statusReason?: string;
 }
 
@@ -77,18 +93,23 @@ export function isTaskAssignedToUser(
     return normalizeAllyoPerson(assigneeName) === normalizeAllyoPerson(user.name);
 }
 
+const MONTHS_PT = [
+    'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+];
+
 const formatCredits = (value: number) => `${value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} ${value === 1 ? 'crédito' : 'créditos'}`;
 const formatBrl = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const downloadReport = (rows: DeliveryRow[]) => {
     const header = ['ID da Tarefa', 'Tarefa', 'Projeto', 'Data de aprovação', 'Versões', 'Créditos', 'Boosters Utilizados'];
-    const csv = [header, ...rows.map((row) => [row.id, row.title, row.projectName, row.approvedAt, row.versions, row.credits, row.boosters])]
+    const csv = [header, ...rows.map((row) => [row.id, row.title, row.projectName, row.approvedDateTime, row.versions, row.credits, row.boosters])]
         .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
         .join('\n');
     const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'allyo-ganhos.csv';
+    link.download = 'allyo-extrato-ganhos.csv';
     link.click();
     URL.revokeObjectURL(url);
 };
@@ -104,13 +125,27 @@ const countDistinctVersions = (designs: Array<{ version?: string | null }>) => {
     return versionNums.size;
 };
 
+const buildVersionCreditSplit = (baseCredits: number, versions: number): number[] => {
+    const count = Math.max(1, versions);
+    if (count === 1) return [Math.round(baseCredits * 100) / 100];
+    // 70% na aprovação final + 30% distribuído nas entregas intermediárias (espelhando o detalhamento da Faster)
+    const finalShare = Math.round(baseCredits * 0.7 * 100) / 100;
+    const priorTotal = Math.max(0, Math.round((baseCredits - finalShare) * 100) / 100);
+    const eachPrior = Math.round((priorTotal / (count - 1)) * 100) / 100;
+    const splits = Array.from({ length: count - 1 }, () => eachPrior);
+    const sumPrior = splits.reduce((s, v) => s + v, 0);
+    splits.push(Math.max(0, Math.round((baseCredits - sumPrior) * 100) / 100));
+    return splits;
+};
+
 const AllyoEarningsView = () => {
     const { user } = useAuth();
-    const [period, setPeriod] = useState('Todas as entregas');
+    const [period, setPeriod] = useState('Todos os períodos');
     const [tab, setTab] = useState<'approved' | 'pending'>('approved');
     const [demands, setDemands] = useState<AllyoDemand[]>([]);
     const [rules, setRules] = useState<EarningsRulesConfig>(DEFAULT_EARNINGS_RULES);
     const [isLoading, setIsLoading] = useState(false);
+    const [detailRow, setDetailRow] = useState<DeliveryRow | null>(null);
 
     const eligible = isEarningsEligibleUser(user);
     const isArtDirector = isArtDirectorUser(user);
@@ -186,34 +221,38 @@ const AllyoEarningsView = () => {
         [taskEntries],
     );
 
-    const approvedCredits = useMemo(
-        () => Math.round(approvedTasks.reduce((sum, entry) => sum + Number(entry.task.credits ?? 0), 0) * 100) / 100,
-        [approvedTasks],
-    );
-    const pendingCredits = useMemo(
-        () => Math.round(pendingTasks.reduce((sum, entry) => sum + Number(entry.task.credits ?? 0), 0) * 100) / 100,
-        [pendingTasks],
-    );
-
-    const { amount: totalEarnings, activeTier, nextTier } = useMemo(
-        () => calculateProgressiveEarnings(approvedCredits, activeProfile.tiers),
-        [activeProfile.tiers, approvedCredits],
-    );
-
     const toRows = (list: typeof approvedTasks): DeliveryRow[] =>
         list.map(({ demand, task, taskDesigns, statusReason }) => {
             const sourceDesigns = taskDesigns.length > 0
                 ? taskDesigns
                 : (demand.tasksList?.length === 1 ? (demand.designs || []) : []);
             const versionCount = countDistinctVersions(sourceDesigns) || 1;
+            const dateObj = new Date(task.updatedAt || demand.updatedAt || demand.createdAt);
+            const validDate = Number.isNaN(dateObj.getTime()) ? new Date() : dateObj;
+            const dateStr = validDate.toLocaleDateString('pt-BR');
+            const timeStr = validDate.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+            const monthKey = `${validDate.getFullYear()}-${String(validDate.getMonth() + 1).padStart(2, '0')}`;
+            const monthLabel = `${MONTHS_PT[validDate.getMonth()]}/${validDate.getFullYear()}`;
+            const totalCredits = Number(task.credits ?? 0);
+            const boosters = Number(task.booster?.approvedUnits || (task.briefing as any)?.boosterUnits || 0);
+            const boosterCredits = Number((task.booster as any)?.credits || (task.briefing as any)?.boosterCredits || boosters);
+            const boosterHoursSaved = Number((task.booster as any)?.hoursSaved || (task.briefing as any)?.boosterHoursSaved || boosters * 24);
+            const baseCredits = Math.max(0, Math.round((totalCredits - boosterCredits) * 100) / 100);
+
             return {
                 id: task.publicId || task.id,
                 title: task.title,
                 projectName: demand.name,
-                approvedAt: new Date(task.updatedAt || demand.updatedAt || demand.createdAt).toLocaleDateString('pt-BR'),
+                approvedAt: dateStr,
+                approvedDateTime: `${dateStr} • ${timeStr}`,
+                monthKey,
+                monthLabel,
                 versions: versionCount,
-                credits: Number(task.credits ?? 0),
-                boosters: Number(task.booster?.approvedUnits || 0),
+                credits: totalCredits,
+                baseCredits,
+                boosters,
+                boosterCredits,
+                boosterHoursSaved,
                 statusReason,
             };
         });
@@ -221,14 +260,39 @@ const AllyoEarningsView = () => {
     const approvedRows = useMemo(() => toRows(approvedTasks), [approvedTasks]);
     const pendingRows = useMemo(() => toRows(pendingTasks), [pendingTasks]);
 
-    const visibleRows = useMemo(() => {
-        const base = tab === 'approved' ? approvedRows : pendingRows;
-        if (period !== 'Últimos 30 dias') return base;
-        return base.filter((row) => {
-            const [day, month, year] = row.approvedAt.split('/').map(Number);
-            return Date.now() - new Date(year, month - 1, day).getTime() <= 30 * 24 * 60 * 60 * 1000;
-        });
-    }, [approvedRows, pendingRows, period, tab]);
+    const periodOptions = useMemo(() => {
+        const months = new Map<string, string>();
+        [...approvedRows, ...pendingRows].forEach((r) => months.set(r.monthKey, r.monthLabel));
+        const sortedLabels = Array.from(months.entries())
+            .sort((a, b) => b[0].localeCompare(a[0]))
+            .map(([, label]) => label);
+        return ['Todos os períodos', ...sortedLabels];
+    }, [approvedRows, pendingRows]);
+
+    const periodApprovedRows = useMemo(
+        () => (period === 'Todos os períodos' ? approvedRows : approvedRows.filter((r) => r.monthLabel === period)),
+        [approvedRows, period],
+    );
+    const periodPendingRows = useMemo(
+        () => (period === 'Todos os períodos' ? pendingRows : pendingRows.filter((r) => r.monthLabel === period)),
+        [pendingRows, period],
+    );
+
+    const approvedCredits = useMemo(
+        () => Math.round(periodApprovedRows.reduce((sum, row) => sum + row.credits, 0) * 100) / 100,
+        [periodApprovedRows],
+    );
+    const pendingCredits = useMemo(
+        () => Math.round(periodPendingRows.reduce((sum, row) => sum + row.credits, 0) * 100) / 100,
+        [periodPendingRows],
+    );
+
+    const { amount: totalEarnings, activeTier, nextTier } = useMemo(
+        () => calculateProgressiveEarnings(approvedCredits, activeProfile.tiers),
+        [activeProfile.tiers, approvedCredits],
+    );
+
+    const visibleRows = tab === 'approved' ? periodApprovedRows : periodPendingRows;
 
     if (!eligible) {
         return (
@@ -294,7 +358,7 @@ const AllyoEarningsView = () => {
                     <div className={`border-b px-[30px] py-5 ${ALLYO_BORDER}`}>
                         <h2 className="text-sm font-medium">Créditos pendentes</h2>
                         <p className="mt-[10px] text-xs leading-[1.35] text-[#858585]">
-                            Atualmente, <strong>{pendingCredits.toLocaleString('pt-BR')} créditos</strong> ({pendingRows.length} {pendingRows.length === 1 ? 'tarefa' : 'tarefas'}) aguardam aprovação definitiva do cliente ou o fechamento completo da stack.
+                            Atualmente, <strong>{pendingCredits.toLocaleString('pt-BR')} créditos</strong> ({periodPendingRows.length} {periodPendingRows.length === 1 ? 'tarefa' : 'tarefas'}) aguardam aprovação definitiva do cliente ou o fechamento completo da stack.
                         </p>
                         <p className="mt-2 text-[10px] leading-4 text-[#999]">
                             O crédito entra como pendente após o envio para aprovação e é liberado no saldo quando todas as tarefas da stack forem aprovadas em definitivo.
@@ -312,7 +376,7 @@ const AllyoEarningsView = () => {
                                     tab === 'approved' ? 'bg-[#131f15] text-white' : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300'
                                 }`}
                             >
-                                Liberadas ({approvedRows.length})
+                                Liberadas ({periodApprovedRows.length})
                             </button>
                             <button
                                 type="button"
@@ -321,53 +385,79 @@ const AllyoEarningsView = () => {
                                     tab === 'pending' ? 'bg-[#131f15] text-white' : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300'
                                 }`}
                             >
-                                <Clock size={12} /> Pendentes ({pendingRows.length})
+                                <Clock size={12} /> Pendentes ({periodPendingRows.length})
                             </button>
                         </div>
                         <div className="flex items-center gap-[10px]">
-                            <FilterSelect label="Período" value={period} options={['Todas as entregas', 'Últimos 30 dias']} onChange={setPeriod} />
+                            <FilterSelect label="Período" value={period} options={periodOptions} onChange={setPeriod} />
                             <button
                                 type="button"
                                 disabled={visibleRows.length === 0}
                                 onClick={() => downloadReport(visibleRows)}
                                 className="inline-flex min-h-9 items-center gap-[10px] rounded-full bg-[#131f15] px-[15px] py-2 text-xs font-semibold text-white transition hover:bg-[#253829] disabled:opacity-40"
                             >
-                                <Download size={13} /> <span className="hidden sm:inline">Baixar relatório</span>
+                                <Download size={13} /> <span className="hidden sm:inline">Baixar extrato</span>
                             </button>
                         </div>
                     </div>
                     <div className="custom-scrollbar overflow-x-auto">
-                        <table className="w-full min-w-[780px] table-fixed text-left">
+                        <table className="w-full min-w-[820px] table-fixed text-left">
                             <thead>
                                 <tr className={`border-b text-xs font-semibold text-[#666] ${ALLYO_BORDER}`}>
-                                    <th className="w-[14%] px-[30px] py-[15px]">ID</th>
-                                    <th className="w-[26%] px-3 py-[15px]">Tarefa / Projeto</th>
-                                    <th className="w-[18%] px-3 py-[15px]">{tab === 'approved' ? 'Aprovação' : 'Situação'}</th>
-                                    <th className="w-[12%] px-3 py-[15px]">Versões</th>
-                                    <th className="w-[16%] px-3 py-[15px]">Créditos</th>
-                                    <th className="w-[14%] py-[15px] pl-3 pr-[30px] text-right">Boosters</th>
+                                    <th className="w-[15%] px-[30px] py-[15px]">Tarefa (id)</th>
+                                    <th className="w-[23%] px-3 py-[15px]">{tab === 'approved' ? 'Data de aprovação' : 'Situação'}</th>
+                                    <th className="w-[18%] px-3 py-[15px]">Entregas em que trabalhei</th>
+                                    <th className="w-[22%] px-3 py-[15px]">Créditos</th>
+                                    <th className="w-[8%] px-2 py-[15px]" />
+                                    <th className="w-[14%] py-[15px] pl-3 pr-[30px] text-right">Boosters Utilizados</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {visibleRows.map((row) => (
                                     <tr key={row.id} className={`border-b text-sm font-medium transition-colors hover:bg-[#fafbf8] dark:hover:bg-zinc-900/60 ${ALLYO_BORDER}`}>
-                                        <td className="truncate px-[30px] py-4 font-mono text-xs">{row.id}</td>
-                                        <td className="px-3 py-4">
-                                            <strong className="block truncate text-xs font-semibold">{row.title}</strong>
-                                            <span className="block truncate text-[11px] font-normal text-[#888]">{row.projectName}</span>
+                                        <td className="px-[30px] py-4">
+                                            <div className="flex items-center gap-1.5">
+                                                {row.boosters > 0 && (
+                                                    <span
+                                                        title={`Booster ativo (${row.boosters}× · ${row.boosterHoursSaved}h de antecipação)`}
+                                                        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#eef4e3] text-[#556b2f] dark:bg-[#9db669]/20 dark:text-[#d0f08e]"
+                                                    >
+                                                        <Zap size={12} fill="currentColor" />
+                                                    </span>
+                                                )}
+                                                <span className="truncate font-mono text-xs font-semibold">{row.id}</span>
+                                            </div>
+                                            <span className="mt-0.5 block truncate text-[10px] font-normal text-[#888]" title={`${row.title} · ${row.projectName}`}>
+                                                {row.title}
+                                            </span>
                                         </td>
-                                        <td className="px-3 py-4 text-xs">
+                                        <td className="px-3 py-4 text-xs text-zinc-600 dark:text-zinc-300">
                                             {tab === 'approved' ? (
-                                                row.approvedAt
+                                                row.approvedDateTime
                                             ) : (
                                                 <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
                                                     {row.statusReason}
                                                 </span>
                                             )}
                                         </td>
-                                        <td className="px-3 py-4"><VersionBadges count={row.versions} /></td>
-                                        <td className="px-3 py-4 text-xs">{formatCredits(row.credits)}</td>
-                                        <td className="py-4 pl-3 pr-[30px] text-right text-xs">{row.boosters}</td>
+                                        <td className="px-3 py-4"><VersionBadges count={row.versions} highlightLast={tab === 'approved'} /></td>
+                                        <td className="px-3 py-4 text-xs">
+                                            <span className="inline-flex items-center gap-1.5 font-medium text-zinc-800 dark:text-zinc-200">
+                                                <ArrowUpCircle size={14} className="shrink-0 text-[#739044]" />
+                                                {formatCredits(row.credits)}
+                                            </span>
+                                        </td>
+                                        <td className="px-2 py-4 text-center">
+                                            <button
+                                                type="button"
+                                                title="Detalhes dos ganhos"
+                                                onClick={() => setDetailRow(row)}
+                                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-100 text-zinc-600 transition hover:bg-[#eef4e3] hover:text-[#556b2f] dark:bg-zinc-800 dark:text-zinc-300"
+                                            >
+                                                <FileSearch size={15} />
+                                            </button>
+                                        </td>
+                                        <td className="py-4 pl-3 pr-[30px] text-right text-xs font-semibold">{row.boosters}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -376,7 +466,7 @@ const AllyoEarningsView = () => {
                         {!isLoading && visibleRows.length === 0 && (
                             <div className="flex min-h-64 flex-col items-center justify-center px-6 text-center">
                                 <strong className="text-sm font-semibold">
-                                    {tab === 'approved' ? 'Nenhuma entrega liberada ainda' : 'Nenhum crédito pendente no momento'}
+                                    {tab === 'approved' ? 'Nenhuma entrega liberada neste período' : 'Nenhum crédito pendente no momento'}
                                 </strong>
                                 <span className="mt-2 max-w-md text-xs text-[#7f7f7f]">
                                     {tab === 'approved'
@@ -388,6 +478,80 @@ const AllyoEarningsView = () => {
                     </div>
                 </main>
             </div>
+
+            {/* Modal Detalhes dos ganhos da tarefa (espelhando o detalhamento da Faster) */}
+            <Modal
+                isOpen={Boolean(detailRow)}
+                onClose={() => setDetailRow(null)}
+                title={detailRow ? `Detalhes dos ganhos #${detailRow.id}` : 'Detalhes dos ganhos'}
+                size="sm"
+            >
+                {detailRow && (() => {
+                    const splits = buildVersionCreditSplit(detailRow.baseCredits, detailRow.versions);
+                    return (
+                        <div className="space-y-4">
+                            <div className="rounded-xl bg-[#fafbf8] px-3.5 py-2.5 text-xs dark:bg-zinc-900">
+                                <strong className="block text-zinc-900 dark:text-zinc-100">{detailRow.title}</strong>
+                                <span className="text-[11px] text-zinc-500">{detailRow.projectName}</span>
+                            </div>
+
+                            <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                                {detailRow.boosters > 0 && (
+                                    <div className="flex items-center justify-between gap-3 py-3">
+                                        <div className="flex items-center gap-3">
+                                            <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#dce7c4] bg-[#f8faf3] text-[#556b2f] dark:border-[#9db669]/30 dark:bg-[#9db669]/15 dark:text-[#d0f08e]">
+                                                <Zap size={16} fill="currentColor" />
+                                            </span>
+                                            <div>
+                                                <strong className="block text-xs font-semibold text-zinc-900 dark:text-zinc-100">Booster</strong>
+                                                <span className="text-[11px] text-zinc-500">{detailRow.boosterHoursSaved}h de antecipação</span>
+                                            </div>
+                                        </div>
+                                        <span className="text-xs font-semibold text-[#556b2f] dark:text-[#d0f08e]">
+                                            +{detailRow.boosterCredits.toLocaleString('pt-BR')} {detailRow.boosterCredits === 1 ? 'crédito' : 'créditos'}
+                                        </span>
+                                    </div>
+                                )}
+
+                                {splits.map((creditPart, idx) => {
+                                    const isFinal = idx === splits.length - 1;
+                                    return (
+                                        <div key={idx} className="flex items-center justify-between gap-3 py-3">
+                                            <div className="flex items-center gap-3">
+                                                <span
+                                                    className={`flex h-9 w-9 items-center justify-center rounded-lg border ${
+                                                        isFinal
+                                                            ? 'border-[#dce7c4] bg-[#eef4e3] text-[#556b2f] dark:border-[#9db669]/30 dark:bg-[#9db669]/15 dark:text-[#d0f08e]'
+                                                            : 'border-zinc-200 bg-zinc-50 text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800'
+                                                    }`}
+                                                >
+                                                    {isFinal ? <Check size={15} /> : <RotateCw size={14} />}
+                                                </span>
+                                                <div>
+                                                    <strong className="block text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                                                        {idx + 1}ª entrega
+                                                    </strong>
+                                                    <span className="text-[11px] text-zinc-500">Você atuou</span>
+                                                </div>
+                                            </div>
+                                            <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+                                                {creditPart.toLocaleString('pt-BR')} {creditPart === 1 ? 'crédito' : 'créditos'}
+                                            </span>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+
+                            <div className="flex items-center justify-between border-t border-zinc-200 pt-3.5 dark:border-zinc-800">
+                                <strong className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Total</strong>
+                                <strong className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                                    {detailRow.credits.toLocaleString('pt-BR')} {detailRow.credits === 1 ? 'crédito' : 'créditos'}
+                                </strong>
+                            </div>
+                        </div>
+                    );
+                })()}
+            </Modal>
         </div>
     );
 };
@@ -403,9 +567,23 @@ const Tier = ({ label, value, current = false }: { label: string; value: string;
     </div>
 );
 
-const VersionBadges = ({ count }: { count: number }) => (
-    <span className="inline-flex flex-wrap gap-[3px]">
-        {Array.from({ length: Math.max(1, count) }, (_, index) => <span key={index} className="rounded-[3px] border border-[#c2c2c2] px-1 py-[3px] text-[10px] leading-none">{index + 1}ª</span>)}
+const VersionBadges = ({ count, highlightLast = true }: { count: number; highlightLast?: boolean }) => (
+    <span className="inline-flex flex-wrap gap-[4px]">
+        {Array.from({ length: Math.max(1, count) }, (_, index) => {
+            const isLast = highlightLast && index === Math.max(1, count) - 1;
+            return (
+                <span
+                    key={index}
+                    className={`rounded-[4px] border px-1.5 py-[3px] text-[10px] font-semibold leading-none ${
+                        isLast
+                            ? 'border-[#131f15] bg-[#131f15] text-[#d7e7b1] dark:border-[#9db669] dark:bg-[#9db669] dark:text-[#0d1e1d]'
+                            : 'border-[#c8cbc4] bg-white text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
+                    }`}
+                >
+                    {index + 1}ª
+                </span>
+            );
+        })}
     </span>
 );
 
