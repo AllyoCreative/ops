@@ -319,13 +319,10 @@ const AllyoEarningsView = () => {
             <div className="grid min-h-[calc(100%_-_75px)] grid-cols-1 xl:grid-cols-[360px_minmax(0,1fr)]">
                 <aside className={`border-b xl:border-b-0 xl:border-r ${ALLYO_BORDER}`}>
                     <div className={`border-b p-[30px] ${ALLYO_BORDER}`}>
-                        <span className="block text-[10px] font-semibold uppercase tracking-[.06em] text-[#9f9f9f]">Saldo liberado</span>
+                        <span className="block text-[10px] font-semibold uppercase tracking-[.06em] text-[#9f9f9f]">Saldo</span>
                         <strong className="mt-[5px] block font-season text-[24px] font-normal">
                             {formatBrl(totalEarnings)}
                         </strong>
-                        <span className="mt-1 block text-[11px] text-[#739044]">
-                            Regra ativa: {activeProfile.label}
-                        </span>
                     </div>
                     <div className={`border-b px-[30px] py-5 ${ALLYO_BORDER}`}>
                         <h2 className="text-sm font-medium">Receita progressiva</h2>
