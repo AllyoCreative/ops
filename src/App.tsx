@@ -257,7 +257,7 @@ function OpsLoginScreen() {
 }
 
 function OpsShell() {
-  const { user, loading, logout } = useAuth()
+  const { user, loading, logout, impersonation, endImpersonation } = useAuth()
   const { addToast } = useToast()
   const [searchParams, setSearchParams] = useSearchParams()
   const [internalLockActive, setInternalLockActive] = useState<boolean>(true)
@@ -452,8 +452,25 @@ function OpsShell() {
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 overflow-hidden">
-        <AllyoDashboard activeView={activeView} organization={ALLYO_ORG} user={user} />
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {impersonation && (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2 text-xs text-amber-950">
+            <span>
+              Modo personificação: visualizando o Ops como <strong>{impersonation.targetName}</strong>
+              {impersonation.targetRole ? ` (${impersonation.targetRole})` : ''}.
+            </span>
+            <button
+              type="button"
+              onClick={endImpersonation}
+              className="rounded-full bg-[#131f15] px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-[#253829]"
+            >
+              Voltar para {impersonation.actorName}
+            </button>
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <AllyoDashboard activeView={activeView} organization={ALLYO_ORG} user={user} />
+        </div>
       </main>
     </div>
   )

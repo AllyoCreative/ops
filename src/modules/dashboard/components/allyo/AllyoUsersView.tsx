@@ -113,7 +113,7 @@ const AllyoUsersView = () => {
             addToast({
                 type: 'error',
                 title: 'Não foi possível personificar este usuário',
-                message: error.response?.data?.message || 'Tente novamente em alguns instantes.',
+                message: error.response?.data?.error || error.response?.data?.message || 'Tente novamente em alguns instantes.',
             });
         } finally {
             setImpersonatingUserId(null);

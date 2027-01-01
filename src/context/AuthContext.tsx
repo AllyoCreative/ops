@@ -14,11 +14,34 @@ export interface OpsUser {
   jobTitle?: string | null
 }
 
+export interface OpsImpersonationState {
+  actorName: string
+  actorToken: string
+  targetName: string
+  targetRole?: string
+  returnUrl?: string
+}
+
+const IMPERSONATION_KEY = 'allyo_ops_impersonation'
+
+function readImpersonationState(): OpsImpersonationState | null {
+  try {
+    const raw = window.sessionStorage.getItem(IMPERSONATION_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<OpsImpersonationState>
+    if (!parsed.actorToken || !parsed.targetName) return null
+    return parsed as OpsImpersonationState
+  } catch {
+    return null
+  }
+}
+
 interface AuthContextValue {
   user: OpsUser | null
   loading: boolean
   isAuthenticated: boolean
   googleClientId: string | null
+  impersonation: OpsImpersonationState | null
   loginWithPassword: (email: string, password: string) => Promise<void>
   loginWithGoogle: (credential: string) => Promise<void>
   sendOtp: (email: string) => Promise<{ debugCode?: string }>
@@ -26,6 +49,7 @@ interface AuthContextValue {
   logout: () => void
   refreshUser: () => Promise<void>
   beginImpersonation: (token: string, user?: any, returnUrl?: string) => void
+  endImpersonation: () => void
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -35,6 +59,7 @@ const ALLOWED_OPS_ROLES = new Set(['ADMIN', 'OPERATOR', 'CREATIVE_LEAD', 'OWNER'
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<OpsUser | null>(null)
   const [loading, setLoading] = useState(true)
+  const [impersonation, setImpersonation] = useState<OpsImpersonationState | null>(() => readImpersonationState())
   const [googleClientId, setGoogleClientId] = useState<string | null>(
     (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() || null,
   )
@@ -125,9 +150,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     socketService.connect()
   }
 
-  const beginImpersonation = useCallback((token: string, targetUser?: any, _returnUrl?: string) => {
+  const beginImpersonation = useCallback((token: string, targetUser?: any, returnUrl?: string) => {
+    const existing = readImpersonationState()
+    const currentToken = existing?.actorToken || getOpsToken()
+    if (currentToken && token) {
+      const nextState: OpsImpersonationState = {
+        actorName: existing?.actorName || user?.name || 'Administrador',
+        actorToken: currentToken,
+        targetName: targetUser?.name || 'Usuário',
+        targetRole: targetUser?.jobTitle || targetUser?.category || targetUser?.role || undefined,
+        returnUrl: existing?.returnUrl || returnUrl || window.location.href,
+      }
+      try { window.sessionStorage.setItem(IMPERSONATION_KEY, JSON.stringify(nextState)) } catch {}
+      setImpersonation(nextState)
+    }
     if (token) setOpsToken(token)
     if (targetUser) setUser(targetUser as OpsUser)
+  }, [user?.name])
+
+  const endImpersonation = useCallback(() => {
+    const saved = readImpersonationState()
+    try { window.sessionStorage.removeItem(IMPERSONATION_KEY) } catch {}
+    setImpersonation(null)
+    if (saved?.actorToken) {
+      setOpsToken(saved.actorToken)
+      window.location.assign(saved.returnUrl || '/?view=management-users')
+    } else {
+      clearOpsToken()
+      setUser(null)
+    }
   }, [])
 
   return (
@@ -137,6 +188,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         isAuthenticated: Boolean(user),
         googleClientId,
+        impersonation,
         loginWithPassword,
         loginWithGoogle,
         sendOtp,
@@ -144,6 +196,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         logout,
         refreshUser,
         beginImpersonation,
+        endImpersonation,
       }}
     >
       {children}
