@@ -355,10 +355,7 @@ const AllyoEarningsView = () => {
                     <div className={`border-b px-[30px] py-5 ${ALLYO_BORDER}`}>
                         <h2 className="text-sm font-medium">Créditos pendentes</h2>
                         <p className="mt-[10px] text-xs leading-[1.35] text-[#858585]">
-                            Atualmente, <strong>{pendingCredits.toLocaleString('pt-BR')} créditos</strong> ({periodPendingRows.length} {periodPendingRows.length === 1 ? 'tarefa' : 'tarefas'}) aguardam aprovação definitiva do cliente ou o fechamento completo da stack.
-                        </p>
-                        <p className="mt-2 text-[10px] leading-4 text-[#999]">
-                            O crédito entra como pendente após o envio para aprovação e é liberado no saldo quando todas as tarefas da stack forem aprovadas em definitivo.
+                            Atualmente, <strong>{pendingCredits.toLocaleString('pt-BR')} créditos</strong> aguardam aprovação do cliente. Após aprovação, serão transferidos diretamente para sua lista de créditos aprovados.
                         </p>
                     </div>
                 </aside>
@@ -467,8 +464,8 @@ const AllyoEarningsView = () => {
                                 </strong>
                                 <span className="mt-2 max-w-md text-xs text-[#7f7f7f]">
                                     {tab === 'approved'
-                                        ? 'Quando todas as tarefas de uma stack forem aprovadas definitivamente pelo cliente, seus créditos aparecerão liberados aqui.'
-                                        : 'As tarefas enviadas por você para revisão do cliente aparecerão aqui até a aprovação final de toda a stack.'}
+                                        ? 'Suas entregas aprovadas aparecerão aqui.'
+                                        : 'Suas entregas em aprovação aparecerão aqui.'}
                                 </span>
                             </div>
                         )}

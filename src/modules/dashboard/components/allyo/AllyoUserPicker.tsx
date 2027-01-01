@@ -161,9 +161,6 @@ const AllyoUserPicker = ({ users, selectedIds, onChange, multiple = true, placeh
                 </div>,
                 document.body,
             )}
-            <p className="mt-2 text-[10px] font-normal leading-4 text-[#888]">
-                Somente usuários internos da Allyo podem ser vinculados.
-            </p>
         </div>
     );
 };

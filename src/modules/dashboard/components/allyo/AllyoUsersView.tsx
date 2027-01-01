@@ -130,7 +130,6 @@ const AllyoUsersView = () => {
             <section className={`border-b px-5 py-6 sm:px-[30px] ${ALLYO_BORDER}`}>
                 <div className="mb-4">
                     <h2 className="font-season text-xl font-normal">Níveis de acesso</h2>
-                    <p className="mt-1 text-xs leading-5 text-[#777] dark:text-zinc-400">A categoria define o alcance do usuário. O vínculo com empresa é obrigatório apenas para perfis de cliente.</p>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     <HierarchyCard icon={<Crown size={17} />} level="Nível 4" title="Direção" description="Configura a operação e administra acessos." count={users.filter((user) => CATEGORY_CONFIG[user.category]?.group === 'Direção').length} />

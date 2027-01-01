@@ -141,15 +141,13 @@ const AllyoEarningsRulesView = () => {
         });
     }, [demands, rules, users]);
 
-    const renderRuleCard = (profileKey: 'artDirector' | 'creative', subtitle: string) => {
+    const renderRuleCard = (profileKey: 'artDirector' | 'creative') => {
         const profile = rules[profileKey];
+        const cardTitle = profileKey === 'artDirector' ? 'Diretor de Arte' : 'Demais Criativos';
         return (
             <section className={`rounded-[16px] border bg-white p-5 dark:bg-zinc-900 ${ALLYO_BORDER}`}>
-                <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{profile.label}</h3>
-                        <p className="mt-1 text-xs leading-5 text-zinc-500">{subtitle}</p>
-                    </div>
+                <div className="flex items-center justify-between gap-3">
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{cardTitle}</h3>
                     <button
                         type="button"
                         onClick={() => addTier(profileKey)}
@@ -257,13 +255,9 @@ const AllyoEarningsRulesView = () => {
             />
 
             <div className="mx-auto max-w-6xl space-y-6 p-6">
-                <div className="rounded-[14px] border border-[#dce7c4] bg-[#f8faf3] p-4 text-xs leading-5 text-[#4f5d38] dark:border-[#9db669]/30 dark:bg-[#9db669]/10 dark:text-[#d7e5be]">
-                    <strong>Regras operacionais ativas:</strong> somente especialistas do time criativo alocados como responsáveis na tarefa entram na conta (equipe de gestão, CAM, CAS e CQS não possuem ganhos por crédito). Em projetos com stack, os créditos permanecem em <em>Pendentes</em> após o envio para revisão e só são liberados quando <strong>todas as tarefas da stack</strong> forem aprovadas em definitivo pelo cliente.
-                </div>
-
                 <div className="grid gap-5 lg:grid-cols-2">
-                    {renderRuleCard('artDirector', 'Aplicada exclusivamente para usuários da categoria Art Director / Diretor de Arte.')}
-                    {renderRuleCard('creative', 'Aplicada para Copywriter, Graphic Designer, Motion Designer, Video Maker, Web Developer e Locução.')}
+                    {renderRuleCard('artDirector')}
+                    {renderRuleCard('creative')}
                 </div>
 
                 <section className={`rounded-[16px] border bg-white dark:bg-zinc-900 ${ALLYO_BORDER}`}>
@@ -272,7 +266,6 @@ const AllyoEarningsRulesView = () => {
                             <Users size={15} className="text-[#739044]" />
                             <h3 className="text-sm font-semibold">Resumo de ganhos do time criativo ({creativeSummary.length})</h3>
                         </div>
-                        <span className="text-[11px] text-zinc-500">Gestão / CAM / CAS / CQS excluídos automaticamente</span>
                     </div>
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[720px] text-left text-xs">

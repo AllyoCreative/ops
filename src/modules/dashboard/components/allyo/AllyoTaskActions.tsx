@@ -444,8 +444,7 @@ const AllyoTaskActions = ({ task, currentStatus, userName, onTaskEdited, onStatu
 
             <Modal isOpen={modal === 'responsible'} onClose={() => setModal(null)} title="Editar responsáveis" size="md" footer={<><AllyoSecondaryButton type="button" onClick={() => setModal(null)}>Cancelar</AllyoSecondaryButton><AllyoPrimaryButton type="submit" form="allyo-edit-responsible" disabled={isSaving}>{isSaving ? 'Salvando...' : 'Salvar equipe'}</AllyoPrimaryButton></>}>
                 <form id="allyo-edit-responsible" onSubmit={saveResponsible} className="space-y-5">
-                    <p className="text-sm leading-6 text-[#777] dark:text-zinc-400">Defina quem executa a entrega e adicione o CAM, CAS ou outros especialistas que acompanham esta tarefa e seus chats.</p>
-                    <AllyoField label="Responsável pela execução" required hint="especialista principal da tarefa">
+                    <AllyoField label="Responsável pela execução" required>
                         <AllyoUserPicker
                             users={responsibleUsers}
                             selectedIds={responsibleId}
@@ -454,16 +453,16 @@ const AllyoTaskActions = ({ task, currentStatus, userName, onTaskEdited, onStatu
                                 if (ids[0]) setObserverIds((prev) => prev.filter((id) => id !== ids[0]));
                             }}
                             multiple={false}
-                            placeholder="Ex.: Copywriter, Art Director, Motion..."
+                            placeholder="Selecionar especialista..."
                         />
                     </AllyoField>
-                    <AllyoField label="Acompanhamento (CAM, CAS e apoio)" hint="opcional · pode selecionar vários">
+                    <AllyoField label="Acompanhamento (CAM, CAS e apoio)">
                         <AllyoUserPicker
                             users={responsibleUsers.filter((u) => !responsibleId.includes(u.id))}
                             selectedIds={observerIds}
                             onChange={setObserverIds}
                             multiple={true}
-                            placeholder="Adicionar CAM, CAS ou outro integrante..."
+                            placeholder="Adicionar CAM, CAS ou apoio..."
                         />
                     </AllyoField>
                 </form>
