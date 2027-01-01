@@ -1,19 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ALLYO_BORDER, AllyoPageHeader, FilterSelect, mapDemandToTasks, TaskRow, AllyoTask } from './AllyoUI';
-import { allyoService } from '../../../../services/allyoService';
+import { allyoService, type AllyoUser } from '../../../../services/allyoService';
 import { socketService } from '../../../../services/socketService';
-import { Search, SlidersHorizontal } from 'lucide-react';
+import { useAuth } from '../../../../context/AuthContext';
+import {
+    isAssignableAllyoUser,
+    isCamUser,
+    isEarningsEligibleUser,
+    isOperationalSupportOrManagement,
+    normalizeAllyoPerson,
+} from './allyoUserPresentation';
+import { Search, SlidersHorizontal, X } from 'lucide-react';
 
-const unique = (values: string[]) => Array.from(new Set(values.filter(Boolean)));
+const unique = (values: string[]) => Array.from(new Set(values.map((v) => String(v || '').trim()).filter(Boolean)));
 const DEFAULT_COLUMNS = ['credits', 'id', 'client', 'deadline', 'status'];
 const COLUMN_LABELS: Record<string, string> = { credits: 'Créditos', id: 'ID', client: 'Cliente', deadline: 'Deadline', status: 'Status' };
 
 const AllyoTasksView = () => {
+    const { user } = useAuth();
+    const isLoggedCreative = isEarningsEligibleUser(user);
+    const isLoggedCam = !isLoggedCreative && isCamUser(user);
+
     const [state, setState] = useState('Ativas');
     const [client, setClient] = useState('Todos');
     const [project, setProject] = useState('Todos');
-    const [cam, setCam] = useState('Todos');
-    const [creative, setCreative] = useState('Todos');
+    const [cam, setCam] = useState<string>(() => (isLoggedCam && user?.name ? user.name : 'Todos'));
+    const [responsible, setResponsible] = useState<string>(() => (isLoggedCreative && user?.name ? user.name : 'Todos'));
     const [status, setStatus] = useState('Todos');
     const [period, setPeriod] = useState('Todos');
     const [category, setCategory] = useState('Todos');
@@ -25,14 +37,35 @@ const AllyoTasksView = () => {
     const [showColumns, setShowColumns] = useState(false);
 
     const [liveTasks, setLiveTasks] = useState<AllyoTask[]>([]);
+    const [teamUsers, setTeamUsers] = useState<AllyoUser[]>([]);
     const [isLoading, setIsLoading] = useState(false);
+
+    useEffect(() => {
+        if (!user?.id) return;
+        if (isEarningsEligibleUser(user) && user.name) {
+            setResponsible(user.name);
+            setCam('Todos');
+        } else if (isCamUser(user) && user.name) {
+            setCam(user.name);
+            setResponsible('Todos');
+        } else {
+            setResponsible('Todos');
+            setCam('Todos');
+        }
+    }, [user?.id, user?.name, user?.category, user?.jobTitle, user?.role]);
 
     const loadDemands = async () => {
         setIsLoading(true);
         try {
-            const res = await allyoService.getDemands();
+            const [res, usersRes] = await Promise.all([
+                allyoService.getDemands(),
+                allyoService.getUsers().catch(() => ({ users: [] as AllyoUser[] })),
+            ]);
             if (res && Array.isArray(res.demands)) {
                 setLiveTasks(res.demands.flatMap(mapDemandToTasks));
+            }
+            if (usersRes && Array.isArray(usersRes.users)) {
+                setTeamUsers(usersRes.users.filter(isAssignableAllyoUser));
             }
         } catch (err) {
             console.warn('[AllyoTasksView] Erro ao carregar demandas:', err);
@@ -57,14 +90,68 @@ const AllyoTasksView = () => {
 
     const allTasks = liveTasks;
 
+    const managementNamesSet = useMemo(() => {
+        const set = new Set<string>();
+        teamUsers.forEach((member) => {
+            if (isOperationalSupportOrManagement(member)) {
+                set.add(normalizeAllyoPerson(member.name));
+            }
+        });
+        return set;
+    }, [teamUsers]);
+
+    const responsibleOptions = useMemo(() => {
+        const creativeUserNames = teamUsers
+            .filter((member) => isEarningsEligibleUser(member))
+            .map((member) => member.name);
+        const taskCreativeNames = allTasks
+            .map((task) => task.creative)
+            .filter((name) => {
+                if (!name || name === 'A definir') return false;
+                return !managementNamesSet.has(normalizeAllyoPerson(name));
+            });
+        return unique([
+            ...(responsible !== 'Todos' ? [responsible] : []),
+            ...creativeUserNames,
+            ...taskCreativeNames,
+        ]).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    }, [teamUsers, allTasks, managementNamesSet, responsible]);
+
+    const camOptions = useMemo(() => {
+        const camUserNames = teamUsers.filter((member) => isCamUser(member)).map((member) => member.name);
+        const taskCamNames = allTasks.map((task) => task.cam).filter(Boolean);
+        return unique([
+            ...(cam !== 'Todos' ? [cam] : []),
+            ...camUserNames,
+            ...taskCamNames,
+        ]).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    }, [teamUsers, allTasks, cam]);
+
     const tasks = useMemo(() => allTasks.filter((task) => {
         if (state === 'Ativas' && (task.status === 'Concluída' || task.status === 'Inativa')) return false;
         if (state === 'Concluídas' && task.status !== 'Concluída') return false;
         if (state === 'Inativas' && task.status !== 'Inativa') return false;
         if (client !== 'Todos' && task.client !== client) return false;
         if (project !== 'Todos' && task.projectName !== project) return false;
-        if (cam !== 'Todos' && task.cam !== cam) return false;
-        if (creative !== 'Todos' && task.creative !== creative) return false;
+        if (cam !== 'Todos') {
+            const targetCam = normalizeAllyoPerson(cam);
+            const matchesTaskCam = normalizeAllyoPerson(task.cam || '') === targetCam;
+            const matchesCamMember = (task.members || []).some((m) => isCamUser(m) && normalizeAllyoPerson(m.name || '') === targetCam);
+            if (!matchesTaskCam && !matchesCamMember) return false;
+        }
+        if (responsible !== 'Todos') {
+            const targetResp = normalizeAllyoPerson(responsible);
+            const isSelectedCurrentUser = Boolean(user?.id && user?.name && normalizeAllyoPerson(user.name) === targetResp);
+            const matchesById = isSelectedCurrentUser && task.responsibleUserId === user?.id;
+            const matchesByMember = (task.members || []).some(
+                (m) => String(m.role || '').toUpperCase() === 'RESPONSIBLE' && (
+                    (isSelectedCurrentUser && m.userId === user?.id) ||
+                    normalizeAllyoPerson(m.name || '') === targetResp
+                )
+            );
+            const matchesByAssignee = normalizeAllyoPerson(task.creative || '') === targetResp;
+            if (!matchesById && !matchesByMember && !matchesByAssignee) return false;
+        }
         if (status !== 'Todos' && task.status !== status) return false;
         if (category !== 'Todos' && task.category !== category) return false;
         if (query && ![task.name, task.projectName, task.client, task.publicId, task.id].some((value) => String(value || '').toLocaleLowerCase('pt-BR').includes(query.toLocaleLowerCase('pt-BR')))) return false;
@@ -85,7 +172,20 @@ const AllyoTasksView = () => {
         const leftTime = left.deadlineAt ? new Date(left.deadlineAt).getTime() : Number.MAX_SAFE_INTEGER;
         const rightTime = right.deadlineAt ? new Date(right.deadlineAt).getTime() : Number.MAX_SAFE_INTEGER;
         return sort === 'Prazo decrescente' ? rightTime - leftTime : leftTime - rightTime;
-    }), [allTasks, state, client, project, cam, creative, status, period, category, query, sort]);
+    }), [allTasks, state, client, project, cam, responsible, status, period, category, query, sort, user?.id, user?.name]);
+
+    const hasActiveFilters = client !== 'Todos' || project !== 'Todos' || cam !== 'Todos' || responsible !== 'Todos' || status !== 'Todos' || period !== 'Todos' || category !== 'Todos' || Boolean(query.trim());
+
+    const clearAllFilters = () => {
+        setClient('Todos');
+        setProject('Todos');
+        setCam('Todos');
+        setResponsible('Todos');
+        setStatus('Todos');
+        setPeriod('Todos');
+        setCategory('Todos');
+        setQuery('');
+    };
 
     return (
         <div className="h-full overflow-y-auto bg-white font-sans text-black dark:bg-zinc-950 dark:text-white">
@@ -94,15 +194,24 @@ const AllyoTasksView = () => {
             <div className={`relative z-30 flex min-h-[64px] flex-wrap items-center gap-[10px] border-b px-5 py-3 sm:px-[30px] ${ALLYO_BORDER}`}>
                 <span className="mr-1 shrink-0 text-sm font-medium">Filtros</span>
                 <label className="flex min-h-9 items-center gap-2 rounded-full border border-[#e5e5e5] bg-white px-3 dark:border-zinc-700 dark:bg-zinc-900"><Search size={13} /><input value={query} onChange={(event) => setQuery(event.target.value)} className="w-36 bg-transparent text-xs outline-none" placeholder="Buscar tarefa" /></label>
-                <FilterSelect label="Tarefas ativas" value={state} options={['Ativas', 'Concluídas', 'Inativas']} onChange={setState} />
+                <FilterSelect label="Tarefas ativas" value={state} options={['Ativas', 'Concluídas', 'Inativas']} onChange={setState} includeAll={false} />
                 <FilterSelect label="Período" value={period} options={['Esta semana', 'Este mês', 'Próximos 30 dias']} onChange={setPeriod} />
                 <FilterSelect label="Clientes" value={client} options={unique(allTasks.map((task) => task.client))} onChange={setClient} />
                 <FilterSelect label="Projetos" value={project} options={unique(allTasks.map((task) => task.projectName))} onChange={setProject} />
-                <FilterSelect label="CAM" value={cam} options={unique(allTasks.map((task) => task.cam))} onChange={setCam} />
-                <FilterSelect label="Criativo" value={creative} options={unique(allTasks.map((task) => task.creative))} onChange={setCreative} />
+                <FilterSelect label="Responsável" value={responsible} options={responsibleOptions} onChange={setResponsible} showActiveLabel />
+                <FilterSelect label="CAM" value={cam} options={camOptions} onChange={setCam} showActiveLabel />
                 <FilterSelect label="Status" value={status} options={unique(allTasks.map((task) => task.status))} onChange={setStatus} />
                 <FilterSelect label="Especialidade" value={category} options={unique(allTasks.map((task) => task.category))} onChange={setCategory} />
                 <FilterSelect label="Ordenação" value={sort} options={['Prazo crescente', 'Prazo decrescente', 'Nome A–Z', 'Créditos maiores']} onChange={setSort} includeAll={false} />
+                {hasActiveFilters && (
+                    <button
+                        type="button"
+                        onClick={clearAllFilters}
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#e5e5e5] px-3 text-xs font-medium text-[#6f746c] transition-colors hover:border-[#cfd6c6] hover:text-black dark:border-zinc-700 dark:text-zinc-400 dark:hover:text-white"
+                    >
+                        <X size={13} /> Limpar
+                    </button>
+                )}
                 <div className="relative"><button type="button" onClick={() => setShowColumns((value) => !value)} className="flex min-h-9 items-center gap-2 rounded-full border border-[#e5e5e5] px-4 text-xs font-semibold dark:border-zinc-700"><SlidersHorizontal size={13} /> Colunas</button>{showColumns && <div className="absolute right-0 top-11 z-50 w-48 rounded-[12px] border border-[#e5e5e5] bg-white p-2 shadow-xl dark:border-zinc-700 dark:bg-zinc-900">{DEFAULT_COLUMNS.map((column) => <label key={column} className="flex items-center gap-2 rounded-lg px-2 py-2 text-xs"><input type="checkbox" checked={columns.includes(column)} onChange={(event) => setColumns((current) => event.target.checked ? [...current, column] : current.filter((item) => item !== column))} />{COLUMN_LABELS[column]}</label>)}</div>}</div>
             </div>
 
@@ -112,7 +221,18 @@ const AllyoTasksView = () => {
                 {!isLoading && tasks.length === 0 && (
                     <div className="flex min-h-64 flex-col items-center justify-center px-6 text-center">
                         <strong className="text-sm font-semibold">Nenhuma tarefa encontrada</strong>
-                        <span className="mt-2 text-xs text-[#7f7f7f]">As demandas dos clientes aparecerão aqui assim que forem abertas.</span>
+                        <span className="mt-2 text-xs text-[#7f7f7f]">
+                            {hasActiveFilters ? 'Nenhuma tarefa corresponde aos filtros ativos.' : 'As demandas dos clientes aparecerão aqui assim que forem abertas.'}
+                        </span>
+                        {hasActiveFilters && (
+                            <button
+                                type="button"
+                                onClick={clearAllFilters}
+                                className="mt-4 rounded-full border border-[#d9dfcf] px-4 py-2 text-xs font-semibold text-[#5b6f35] transition-colors hover:bg-[#f6f9ef] dark:border-zinc-700 dark:text-[#d0f08e]"
+                            >
+                                Ver todas as tarefas
+                            </button>
+                        )}
                     </div>
                 )}
             </section>

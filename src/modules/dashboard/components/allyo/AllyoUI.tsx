@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { CalendarDays, Check, ChevronDown, ChevronRight, Grid2X2 } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, ChevronRight, Grid2X2, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { normalizeAllyoTaskStatus, type AllyoCanonicalStatus } from './allyoOperationalPolicy';
+import { isCamUser, isOperationalSupportOrManagement } from './allyoUserPresentation';
 
 export const ALLYO_BORDER = 'border-[#e5e5e5] dark:border-zinc-800';
 export const ALLYO_ACCENT = '#9db669';
@@ -54,6 +55,7 @@ export interface AllyoTask {
     status: AllyoCanonicalStatus;
     cam: string;
     creative: string;
+    responsibleUserId?: string | null;
     members?: Array<{
         userId: string;
         name: string;
@@ -177,7 +179,16 @@ export function mapDemandToTasks(demand: any): AllyoTask[] {
         ? demand.tasksList
         : [{ id: demand.id, projectId: demand.id, title: demand.name, team: demand.service || 'Design', status: demand.status }];
 
-    return sourceTasks.map((task: any) => ({
+    return sourceTasks.map((task: any) => {
+        const members = Array.isArray(task.members) ? task.members : [];
+        const responsibleMember = members.find((member: any) => String(member?.role || '').toUpperCase() === 'RESPONSIBLE');
+        const camMember = members.find((member: any) => isCamUser(member));
+        const resolvedCam = camMember?.name || demand.workspace?.accountManager || demand.cam || '';
+        const resolvedCreative = responsibleMember
+            ? (!isOperationalSupportOrManagement(responsibleMember) ? responsibleMember.name : (task.assignee || 'A definir'))
+            : (task.assignee || projectCreative);
+
+        return {
         id: task.id,
         publicId: task.publicId || numericTaskId(task.id),
         name: task.title || demand.name,
@@ -197,9 +208,10 @@ export function mapDemandToTasks(demand: any): AllyoTask[] {
             return Number.isNaN(value.getTime()) ? 'A definir' : `${value.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }).replace(':', 'h')}min`;
         })(),
         status: normalizeAllyoTaskStatus(task.status || demand.status),
-        cam: 'Marina',
-        creative: task.assignee || projectCreative,
-        members: Array.isArray(task.members) ? task.members : [],
+        cam: resolvedCam,
+        creative: resolvedCreative,
+        responsibleUserId: responsibleMember?.userId || null,
+        members,
         workflowStage: task.workflowStage || 'Produção',
         dependsOn: Array.isArray(task.dependsOn) ? task.dependsOn : [],
         requiresClientApproval: Boolean(task.requiresClientApproval),
@@ -230,7 +242,8 @@ export function mapDemandToTasks(demand: any): AllyoTask[] {
         } : undefined),
         files: (Array.isArray(task.files) && task.files.length > 0 ? task.files : demand.files) || [],
         feedback: task.feedback || null,
-    }));
+    };
+    });
 }
 
 export function mapDemandToTask(demand: any): AllyoTask {
@@ -377,11 +390,12 @@ export const DataCell = ({ label, value, className = '', valueClassName = '' }: 
     </span>
 );
 
-export const FilterSelect = ({ label, value, options, onChange, includeAll = true }: { label: string; value: string; options: string[]; onChange: (value: string) => void; includeAll?: boolean }) => {
+export const FilterSelect = ({ label, value, options, onChange, includeAll = true, showActiveLabel = false }: { label: string; value: string; options: string[]; onChange: (value: string) => void; includeAll?: boolean; showActiveLabel?: boolean }) => {
     const [open, setOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement>(null);
     const menuId = useId();
-    const visibleValue = value === 'Todos' ? label : value;
+    const isActive = value !== 'Todos';
+    const visibleValue = isActive ? value : label;
 
     useEffect(() => {
         const closeOnOutsideClick = (event: MouseEvent) => {
@@ -405,16 +419,37 @@ export const FilterSelect = ({ label, value, options, onChange, includeAll = tru
 
     return (
         <div ref={rootRef} className="relative shrink-0">
-            <button
-                type="button"
-                onClick={() => setOpen((current) => !current)}
-                aria-expanded={open}
-                aria-controls={menuId}
-                className={`flex min-h-9 items-center gap-[10px] rounded-full border bg-white py-2 pl-[15px] pr-[13px] text-xs font-semibold outline-none transition-all dark:bg-zinc-900 dark:text-white ${open ? 'border-[#9db669] shadow-[0_0_0_3px_rgba(157,182,105,.13)] dark:border-[#d0f08e]' : 'border-[#e5e5e5] hover:border-[#b9ca94] dark:border-zinc-700'}`}
+            <div
+                className={`flex min-h-9 items-center rounded-full border bg-white text-xs font-semibold transition-all dark:bg-zinc-900 dark:text-white ${open ? 'border-[#9db669] shadow-[0_0_0_3px_rgba(157,182,105,.13)] dark:border-[#d0f08e]' : isActive && includeAll ? 'border-[#9db669]/70 bg-[#f8fbf1] hover:border-[#9db669] dark:border-[#d0f08e]/50 dark:bg-[#d0f08e]/5' : 'border-[#e5e5e5] hover:border-[#b9ca94] dark:border-zinc-700'}`}
             >
-                <span className={`max-w-[180px] truncate ${value === 'Todos' ? 'text-black dark:text-white' : 'text-[#72844d] dark:text-[#d0f08e]'}`}>{visibleValue}</span>
-                <ChevronDown size={13} className={`shrink-0 transition-transform ${open ? 'rotate-180 text-[#9db669]' : 'text-black dark:text-zinc-400'}`} />
-            </button>
+                <button
+                    type="button"
+                    onClick={() => setOpen((current) => !current)}
+                    aria-expanded={open}
+                    aria-controls={menuId}
+                    className={`flex min-h-9 items-center gap-[8px] py-2 pl-[14px] outline-none ${isActive && includeAll ? 'pr-1.5' : 'pr-[13px]'}`}
+                >
+                    {showActiveLabel && isActive && (
+                        <span className="text-[11px] font-normal text-[#7f8778] dark:text-zinc-400">{label}:</span>
+                    )}
+                    <span className={`max-w-[180px] truncate ${!isActive ? 'text-black dark:text-white' : 'text-[#5b6f35] dark:text-[#d0f08e]'}`}>{visibleValue}</span>
+                    <ChevronDown size={13} className={`shrink-0 transition-transform ${open ? 'rotate-180 text-[#9db669]' : 'text-black dark:text-zinc-400'}`} />
+                </button>
+                {isActive && includeAll && (
+                    <button
+                        type="button"
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            select('Todos');
+                        }}
+                        aria-label={`Limpar filtro ${label}`}
+                        title={`Limpar filtro ${label}`}
+                        className="mr-1.5 flex h-5 w-5 items-center justify-center rounded-full text-[#72844d] transition-colors hover:bg-[#e6eed5] hover:text-[#445425] dark:text-[#d0f08e] dark:hover:bg-zinc-800"
+                    >
+                        <X size={12} />
+                    </button>
+                )}
+            </div>
 
             {open && (
                 <div id={menuId} role="listbox" className="absolute left-0 top-[calc(100%+8px)] z-[80] min-w-[210px] overflow-hidden rounded-[14px] border border-[#e5e5e5] bg-white p-1.5 shadow-[0_18px_45px_rgba(19,31,21,.16)] animate-in fade-in zoom-in-95 duration-150 dark:border-zinc-700 dark:bg-zinc-900">

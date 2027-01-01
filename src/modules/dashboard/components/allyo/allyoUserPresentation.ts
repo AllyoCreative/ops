@@ -78,3 +78,18 @@ export const isArtDirectorUser = (user?: { category?: string | null; jobTitle?: 
     if (String(user.category || '').toUpperCase() === 'ART_DIRECTOR') return true;
     return /(diretor(?:a)?\s+de\s+arte|art\s*director)/i.test(normalizeAllyoPerson(user.jobTitle || ''));
 };
+
+export const isCamUser = (user?: { category?: string | null; jobTitle?: string | null } | null): boolean => {
+    if (!user) return false;
+    const cat = String(user.category || '').toUpperCase();
+    if (cat === 'CREATIVE_ACCOUNT_MANAGER') return true;
+    return /(\bcam\b|creative\s*account\s*manager|account\s*manager)/i.test(normalizeAllyoPerson(user.jobTitle || ''));
+};
+
+export const isOperationalSupportOrManagement = (user?: { category?: string | null; role?: string | null; jobTitle?: string | null } | null): boolean => {
+    if (!user) return false;
+    const cat = String(user.category || '').toUpperCase();
+    if (cat && MANAGEMENT_CATEGORIES.has(cat)) return true;
+    const title = normalizeAllyoPerson(user.jobTitle || '');
+    return /(\bcam\b|\bcas\b|\bcqs\b|account\s*manager|account\s*support|quality\s*specialist|atendimento|customer\s*support|squad\s*leader|administrador|admin\b|gerente|direcao)/i.test(title);
+};
