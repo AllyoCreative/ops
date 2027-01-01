@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ALLYO_BORDER, AllyoPageHeader, FilterSelect, mapDemandToTasks, TaskRow, AllyoTask } from './AllyoUI';
+import { TaskRowsSkeleton } from './AllyoSkeletons';
 import { allyoService, type AllyoUser } from '../../../../services/allyoService';
 import { socketService } from '../../../../services/socketService';
 import { useAuth } from '../../../../context/AuthContext';
@@ -38,7 +39,7 @@ const AllyoTasksView = () => {
 
     const [liveTasks, setLiveTasks] = useState<AllyoTask[]>([]);
     const [teamUsers, setTeamUsers] = useState<AllyoUser[]>([]);
-    const [isLoading, setIsLoading] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
         if (!user?.id) return;
@@ -54,8 +55,8 @@ const AllyoTasksView = () => {
         }
     }, [user?.id, user?.name, user?.category, user?.jobTitle, user?.role]);
 
-    const loadDemands = async () => {
-        setIsLoading(true);
+    const loadDemands = async (showLoading = false) => {
+        if (showLoading) setIsLoading(true);
         try {
             const [res, usersRes] = await Promise.all([
                 allyoService.getDemands(),
@@ -75,10 +76,10 @@ const AllyoTasksView = () => {
     };
 
     useEffect(() => {
-        loadDemands();
+        loadDemands(true);
 
         socketService.connect();
-        const handleEvent = () => loadDemands();
+        const handleEvent = () => loadDemands(false);
 
         socketService.on('allyo:event', handleEvent);
         return () => {
@@ -216,7 +217,11 @@ const AllyoTasksView = () => {
             </div>
 
             <section aria-live="polite" className="overflow-x-auto">
-                <div className="min-w-[720px]">{tasks.map((task) => <TaskRow key={task.id} task={task} visibleColumns={columns} />)}</div>
+                {isLoading ? (
+                    <div className="min-w-[720px]"><TaskRowsSkeleton count={6} /></div>
+                ) : (
+                    <div className="min-w-[720px]">{tasks.map((task) => <TaskRow key={task.id} task={task} visibleColumns={columns} />)}</div>
+                )}
 
                 {!isLoading && tasks.length === 0 && (
                     <div className="flex min-h-64 flex-col items-center justify-center px-6 text-center">

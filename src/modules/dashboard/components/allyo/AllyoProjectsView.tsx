@@ -7,6 +7,7 @@ import { allyoService, type AllyoDemand, type AllyoUser } from '../../../../serv
 import { socketService } from '../../../../services/socketService';
 import { AllyoField, AllyoInput, AllyoPrimaryButton, AllyoSecondaryButton, AllyoSelect } from './AllyoForm';
 import { ALLYO_BORDER, AllyoPageHeader, DataCell, FilterSelect, mapDemandToTasks } from './AllyoUI';
+import { ProjectRowsSkeleton } from './AllyoSkeletons';
 import AllyoUserPicker from './AllyoUserPicker';
 
 const unique = (values: string[]) => Array.from(new Set(values.filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -126,8 +127,7 @@ const AllyoProjectsView = () => {
             </div>
 
             <section aria-live="polite" aria-label="Projetos da operação">
-                {visibleProjects.map((project) => <ProjectRow key={project.id} project={project} onClick={() => setSelected(project)} />)}
-                {isLoading && <div className="flex min-h-64 items-center justify-center text-sm text-[#777]"><Loader2 size={18} className="mr-2 animate-spin text-[#9db669]" /> Carregando projetos…</div>}
+                {isLoading ? <ProjectRowsSkeleton count={5} /> : visibleProjects.map((project) => <ProjectRow key={project.id} project={project} onClick={() => setSelected(project)} />)}
                 {!isLoading && visibleProjects.length === 0 && <div className="flex min-h-64 flex-col items-center justify-center px-6 text-center"><FolderKanban size={26} className="text-[#9db669]" /><strong className="mt-4 text-sm">Nenhum projeto encontrado</strong><span className="mt-2 text-xs text-[#7f7f7f]">Ajuste os filtros para consultar outros projetos.</span></div>}
             </section>
 

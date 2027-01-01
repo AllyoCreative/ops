@@ -5,6 +5,7 @@ import { useAuth } from '../../../../context/AuthContext';
 import { useToast } from '../../../../context/ToastContext';
 import { AllyoClient, AllyoUser, AllyoUserCategory, allyoService } from '../../../../services/allyoService';
 import { AllyoPageHeader, ALLYO_BORDER, DataCell } from './AllyoUI';
+import { UserRowsSkeleton } from './AllyoSkeletons';
 import { AllyoField, AllyoInput, AllyoPrimaryButton, AllyoSecondaryButton, AllyoSelect } from './AllyoForm';
 
 type HierarchyGroup = 'Direção' | 'Gestão' | 'Operação' | 'Cliente';
@@ -150,7 +151,9 @@ const AllyoUsersView = () => {
                     </div>
                 </div>
 
-                {visibleUsers.map((user) => {
+                {isLoading ? (
+                    <UserRowsSkeleton count={6} />
+                ) : visibleUsers.map((user) => {
                     const config = CATEGORY_CONFIG[user.category] || CATEGORY_CONFIG.CRIATIVO;
                     return (
                         <div role="button" tabIndex={0} onClick={() => setEditingUser(user)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setEditingUser(user); } }} key={user.id} className={`grid min-h-[78px] w-full grid-cols-[minmax(210px,1.3fr)_190px_130px_minmax(160px,1fr)_110px_42px_18px] items-center gap-5 border-b px-5 py-4 text-left transition-colors hover:bg-[#fafbf8] focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#9db669] sm:px-[30px] max-xl:grid-cols-[minmax(210px,1.3fr)_180px_minmax(160px,1fr)_110px_42px_18px] max-lg:grid-cols-[minmax(210px,1.2fr)_180px_110px_42px_18px] max-sm:grid-cols-[minmax(0,1fr)_100px_42px] dark:hover:bg-zinc-900 ${ALLYO_BORDER}`}>

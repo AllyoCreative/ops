@@ -5,7 +5,8 @@ import AllyoSubmitConfirmModal from './AllyoSubmitConfirmModal';
 import { AllyoBrandBrainDrawer } from './AllyoBrandBrainDrawer';
 import { AllyoPlanProposalModal } from './AllyoPlanProposalModal';
 import { useSearchParams } from 'react-router-dom';
-import { ALLYO_BORDER, ALLYO_TASKS, FilterSelect, formatTaskCredits, todayLabel, mapDemandToTasks, numericProjectId, AllyoTask } from './AllyoUI';
+import { ALLYO_BORDER, FilterSelect, formatTaskCredits, todayLabel, mapDemandToTasks, numericProjectId, AllyoTask } from './AllyoUI';
+import { TaskDetailSkeleton } from './AllyoSkeletons';
 import { DeliveryWorkspace, deliverableCopy, getDeliverableKind, ManagedFile, VersionBundle } from './AllyoDeliveryWorkspaces';
 import AllyoCopyDeliveryWorkspace from './AllyoCopyDeliveryWorkspace';
 import AllyoMultiDeliverableWorkspace from './AllyoMultiDeliverableWorkspace';
@@ -128,23 +129,36 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
     const [projectActionsOpen, setProjectActionsOpen] = useState(false);
     const [catalogProducts, setCatalogProducts] = useState<AllyoCatalogProduct[]>([]);
     const [taskChanges, setTaskChanges] = useState<Partial<AllyoTask>>({});
+    const [isTaskLoading, setIsTaskLoading] = useState(true);
     const [canManageTask, setCanManageTask] = useState(false);
     const [viewerCategory, setViewerCategory] = useState<AllyoUserCategory | null>(null);
     const [permissionsLoaded, setPermissionsLoaded] = useState(false);
     const [reviewModalOpen, setReviewModalOpen] = useState(false);
 
     useEffect(() => {
-        if (!taskId) return;
+        if (!taskId) {
+            setIsTaskLoading(false);
+            return;
+        }
+        let active = true;
+        setIsTaskLoading(true);
         setLiveDemand(null);
+        setLiveTask(null);
+        setTaskChanges({});
         allyoService.getDemands().then((res) => {
+            if (!active) return;
             if (res && Array.isArray(res.demands)) {
                 const found = res.demands.find((d) => d.id === taskId || d.tasksList?.some((item) => item.id === taskId));
                 if (found) {
                     setLiveDemand(found);
-                    setLiveTask(mapDemandToTasks(found).find((item) => item.id === taskId) || mapDemandToTasks(found)[0]);
+                    setLiveTask(mapDemandToTasks(found).find((item) => item.id === taskId) || mapDemandToTasks(found)[0] || null);
                 }
             }
-        }).catch((err) => console.warn('[AllyoTaskDetailView] Erro ao carregar demanda da API:', err));
+        }).catch((err) => console.warn('[AllyoTaskDetailView] Erro ao carregar demanda da API:', err))
+            .finally(() => {
+                if (active) setIsTaskLoading(false);
+            });
+        return () => { active = false; };
     }, [taskId]);
 
     useEffect(() => {
@@ -163,21 +177,21 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
         return () => { active = false; };
     }, []);
 
-    const defaultTask: AllyoTask = ALLYO_TASKS[0] || {
-        id: '123456',
-        name: 'Tarefa',
-        projectId: 'project-fauves-launch',
-        projectName: 'Campanha de lançamento',
-        credits: 1,
-        category: 'Design',
-        client: 'Fauves',
-        deadline: 'A definir',
-        time: 'A definir',
+    const emptyTaskPlaceholder: AllyoTask = {
+        id: taskId || '',
+        name: '',
+        projectId: '',
+        projectName: '',
+        credits: 0,
+        category: '',
+        client: '',
+        deadline: '',
+        time: '',
         status: 'Em andamento',
-        cam: 'Marina',
-        creative: 'Levy',
+        cam: '',
+        creative: '',
     };
-    const sourceTask = liveTask || ALLYO_TASKS.find((item) => item.id === taskId) || defaultTask;
+    const sourceTask = liveTask || emptyTaskPlaceholder;
     const task = { ...sourceTask, ...taskChanges };
     const catalogProduct = useMemo(() => findCatalogProductForTask(task, catalogProducts), [catalogProducts, task]);
     const deliveryProfile = useMemo(() => catalogProduct ? createProductDeliveryProfile(catalogProduct) : null, [catalogProduct]);
@@ -709,6 +723,30 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
             setConfirmModalOpen(false);
         }
     };
+
+    if (isTaskLoading) {
+        return <TaskDetailSkeleton />;
+    }
+
+    if (!liveTask) {
+        return (
+            <div className="h-full overflow-y-auto bg-white font-sans text-black dark:bg-zinc-950 dark:text-white">
+                <header className={`sticky top-0 z-40 flex min-h-[75px] items-center justify-between gap-4 border-b bg-white/95 px-5 py-3 backdrop-blur-sm sm:px-[30px] dark:bg-zinc-950/95 ${ALLYO_BORDER}`}>
+                    <div className="flex items-center gap-3">
+                        <button type="button" onClick={goBack} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#e5e5e5] text-black transition hover:border-[#9db669] hover:text-[#739044] dark:border-zinc-700 dark:text-white" aria-label="Voltar para tarefas"><ArrowLeft size={16} /></button>
+                        <h1 className="font-season text-[22px] font-normal leading-tight">Tarefa não encontrada</h1>
+                    </div>
+                </header>
+                <div className="flex min-h-[380px] flex-col items-center justify-center px-6 text-center">
+                    <strong className="text-sm font-semibold">Não foi possível localizar esta tarefa</strong>
+                    <span className="mt-2 text-xs text-[#7f7f7f]">Ela pode ter sido removida ou você não tem acesso a esta demanda.</span>
+                    <button type="button" onClick={goBack} className="mt-4 rounded-full border border-[#d9dfcf] px-4 py-2 text-xs font-semibold text-[#5b6f35] transition hover:bg-[#f6f9ef] dark:border-zinc-700 dark:text-[#d0f08e]">
+                        Voltar para Tarefas
+                    </button>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="h-full overflow-y-auto bg-white font-sans text-black dark:bg-zinc-950 dark:text-white">

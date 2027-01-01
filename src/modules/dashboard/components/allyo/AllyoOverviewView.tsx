@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ALLYO_BORDER, ALLYO_TASKS, AllyoPageHeader, mapDemandToTasks, TaskRow, AllyoTask } from './AllyoUI';
+import { ALLYO_BORDER, AllyoPageHeader, mapDemandToTasks, TaskRow, AllyoTask } from './AllyoUI';
+import { TaskRowsSkeleton } from './AllyoSkeletons';
 import { allyoService, type DemandsResponse } from '../../../../services/allyoService';
 import { socketService } from '../../../../services/socketService';
 import { Inbox, Star } from 'lucide-react';
@@ -30,15 +31,17 @@ const normalizePerson = (value: string) => value.normalize('NFD').replace(/[\u03
 
 const AllyoOverviewView = ({ userName }: { userName?: string }) => {
     const firstName = userName?.trim().split(/\s+/)[0] || 'Levy';
-    const [liveTasks, setLiveTasks] = useState<AllyoTask[]>(() => ALLYO_TASKS);
+    const [liveTasks, setLiveTasks] = useState<AllyoTask[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
     const [metrics, setMetrics] = useState<DemandsResponse['metrics'] | null>(null);
     const [queueTab, setQueueTab] = useState<'minhas' | 'todas'>('minhas');
     const [rightPanelTab, setRightPanelTab] = useState<'feedbacks' | 'ranking'>('feedbacks');
 
-    const loadDemands = async () => {
+    const loadDemands = async (showLoading = false) => {
+        if (showLoading) setIsLoading(true);
         try {
             const res = await allyoService.getDemands();
-            if (res && Array.isArray(res.demands) && res.demands.length > 0) {
+            if (res && Array.isArray(res.demands)) {
                 setLiveTasks(res.demands.flatMap(mapDemandToTasks));
             }
             if (res?.metrics) {
@@ -46,14 +49,16 @@ const AllyoOverviewView = ({ userName }: { userName?: string }) => {
             }
         } catch (err) {
             console.warn('[AllyoOverviewView] Erro ao carregar demandas:', err);
+        } finally {
+            setIsLoading(false);
         }
     };
 
     useEffect(() => {
-        loadDemands();
+        loadDemands(true);
 
         socketService.connect();
-        const handleEvent = () => loadDemands();
+        const handleEvent = () => loadDemands(false);
         socketService.on('allyo:event', handleEvent);
         return () => {
             socketService.off('allyo:event', handleEvent);
@@ -165,20 +170,28 @@ const AllyoOverviewView = ({ userName }: { userName?: string }) => {
                     </div>
                 </div>
 
-                {displayedTasks.map((task) => <TaskRow key={task.id} task={task} />)}
+                {isLoading ? (
+                    <TaskRowsSkeleton count={4} />
+                ) : (
+                    <>
+                        {displayedTasks.map((task) => <TaskRow key={task.id} task={task} />)}
 
-                {queueTab === 'minhas' && myTasks.length === 0 && (
-                    <div className="flex min-h-[140px] flex-col items-center justify-center p-6 text-center text-xs text-[#7f7f7f] dark:text-zinc-400">
-                        <Inbox size={22} className="mb-2 text-zinc-400" />
-                        <span>Nenhuma tarefa atribuída especificamente para você no momento.</span>
-                        <button
-                            type="button"
-                            onClick={() => setQueueTab('todas')}
-                            className="mt-2 inline-flex items-center text-xs font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
-                        >
-                            Ver {allActiveTasks.length} tarefas disponíveis na fila geral
-                        </button>
-                    </div>
+                        {queueTab === 'minhas' && myTasks.length === 0 && (
+                            <div className="flex min-h-[140px] flex-col items-center justify-center p-6 text-center text-xs text-[#7f7f7f] dark:text-zinc-400">
+                                <Inbox size={22} className="mb-2 text-zinc-400" />
+                                <span>Nenhuma tarefa atribuída especificamente para você no momento.</span>
+                                {allActiveTasks.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setQueueTab('todas')}
+                                        className="mt-2 inline-flex items-center text-xs font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+                                    >
+                                        Ver {allActiveTasks.length} tarefas disponíveis na fila geral
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                    </>
                 )}
             </section>
 

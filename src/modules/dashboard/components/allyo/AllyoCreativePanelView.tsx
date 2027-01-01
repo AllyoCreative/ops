@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Clock3, Layers3, Palette, UserRound } from 'lucide-react';
 import Modal from '../../../../components/common/Modal';
 import { ALLYO_BORDER, AllyoPageHeader, FilterSelect, numericTaskId } from './AllyoUI';
+import { CreativeGridSkeleton } from './AllyoSkeletons';
 import { allyoService } from '../../../../services/allyoService';
 
 interface CreativeAsset {
@@ -24,7 +25,7 @@ const AllyoCreativePanelView = () => {
     const [client, setClient] = useState('Todos');
     const [selected, setSelected] = useState<CreativeAsset | null>(null);
     const [creatives, setCreatives] = useState<CreativeAsset[]>([]);
-    const [isLoading, setIsLoading] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
         setIsLoading(true);
@@ -95,7 +96,9 @@ const AllyoCreativePanelView = () => {
             </div>
 
             <main className="p-5 sm:p-[30px]">
-                {visibleCreatives.length > 0 && (
+                {isLoading ? (
+                    <CreativeGridSkeleton count={10} />
+                ) : visibleCreatives.length > 0 && (
                     <div className="grid grid-cols-1 gap-[10px] min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
                         {visibleCreatives.map((creative) => (
                             <button

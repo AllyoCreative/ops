@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import Modal from '../../../../components/common/Modal';
 import { ALLYO_BORDER, AllyoPageHeader, FilterSelect } from './AllyoUI';
+import { EarningsTableSkeleton } from './AllyoSkeletons';
 import { allyoService, type AllyoDemand, type EarningsRulesConfig, type EarningsTier } from '../../../../services/allyoService';
 import { normalizeAllyoTaskStatus, payableTaskIdsAfterStackClosure } from './allyoOperationalPolicy';
 import { useAuth } from '../../../../context/AuthContext';
@@ -144,7 +145,7 @@ const AllyoEarningsView = () => {
     const [tab, setTab] = useState<'approved' | 'pending'>('approved');
     const [demands, setDemands] = useState<AllyoDemand[]>([]);
     const [rules, setRules] = useState<EarningsRulesConfig>(DEFAULT_EARNINGS_RULES);
-    const [isLoading, setIsLoading] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
     const [detailRow, setDetailRow] = useState<DeliveryRow | null>(null);
 
     const eligible = isEarningsEligibleUser(user);
@@ -407,7 +408,7 @@ const AllyoEarningsView = () => {
                                 </tr>
                             </thead>
                             <tbody>
-                                {visibleRows.map((row) => (
+                                {!isLoading && visibleRows.map((row) => (
                                     <tr key={row.id} className={`border-b text-sm font-medium transition-colors hover:bg-[#fafbf8] dark:hover:bg-zinc-900/60 ${ALLYO_BORDER}`}>
                                         <td className="px-[30px] py-4">
                                             <div className="flex items-center gap-1.5">
@@ -456,6 +457,8 @@ const AllyoEarningsView = () => {
                                 ))}
                             </tbody>
                         </table>
+
+                        {isLoading && <EarningsTableSkeleton count={5} />}
 
                         {!isLoading && visibleRows.length === 0 && (
                             <div className="flex min-h-64 flex-col items-center justify-center px-6 text-center">

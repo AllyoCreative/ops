@@ -4,6 +4,7 @@ import { allyoService, type OpsInboxMessage, type OpsInboxParticipant, type OpsI
 import { socketService } from '../../../../services/socketService';
 import { useToast } from '../../../../context/ToastContext';
 import { ALLYO_BORDER, AllyoPageHeader } from './AllyoUI';
+import { InboxListSkeleton, InboxMessagesSkeleton } from './AllyoSkeletons';
 
 const formatTime = (iso?: string) => {
     if (!iso) return '';
@@ -367,7 +368,7 @@ const AllyoInboxView: React.FC = () => {
 
                     <div className="custom-scrollbar flex-1 overflow-y-auto">
                         {loadingThreads ? (
-                            <p className="p-4 text-xs text-zinc-500">Carregando conversas...</p>
+                            <InboxListSkeleton count={6} />
                         ) : filteredClients.length === 0 && filteredProjects.length === 0 ? (
                             <div className="p-6 text-center text-xs text-zinc-500">
                                 <MessageSquare size={20} className="mx-auto mb-2 text-zinc-400" />
@@ -445,7 +446,7 @@ const AllyoInboxView: React.FC = () => {
                             <div className="custom-scrollbar flex-1 overflow-y-auto bg-[#f7f8f6] px-6 py-5">
                                 <div className="mx-auto flex w-full max-w-[780px] flex-col gap-3.5">
                                     {loadingMsgs ? (
-                                        <p className="py-8 text-center text-xs text-zinc-500">Carregando mensagens...</p>
+                                        <InboxMessagesSkeleton />
                                     ) : messages.length === 0 ? (
                                         <p className="py-8 text-center text-xs text-zinc-400">Nenhuma mensagem nesta conversa ainda.</p>
                                     ) : (

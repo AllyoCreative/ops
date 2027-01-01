@@ -3,6 +3,7 @@ import { BadgeCheck, CalendarClock, Camera, ChevronRight, CircleGauge, Coins, Pa
 import Modal from '../../../../components/common/Modal';
 import { useToast } from '../../../../context/ToastContext';
 import { ALLYO_BORDER, AllyoPageHeader, DataCell } from './AllyoUI';
+import { ClientRowsSkeleton } from './AllyoSkeletons';
 import { allyoService, AllyoClient, AllyoUser } from '../../../../services/allyoService';
 import { AllyoField, AllyoInput, AllyoPrimaryButton, AllyoSecondaryButton, AllyoSelect, AllyoTextarea, AllyoToggle } from './AllyoForm';
 import AllyoUserPicker from './AllyoUserPicker';
@@ -149,7 +150,7 @@ const AllyoClientsView = ({ mode }: { mode: 'assigned' | 'management' }) => {
     const { addToast } = useToast();
     const [clients, setClients] = useState<AllyoClient[]>([]);
     const [selected, setSelected] = useState<AllyoClient | null>(null);
-    const [isLoading, setIsLoading] = useState(false);
+    const [isLoading, setIsLoading] = useState(true);
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [editingClient, setEditingClient] = useState<AllyoClient | null>(null);
     const [creditClient, setCreditClient] = useState<AllyoClient | null>(null);
@@ -209,7 +210,9 @@ const AllyoClientsView = ({ mode }: { mode: 'assigned' | 'management' }) => {
         <div className="h-full overflow-y-auto bg-white font-sans text-black dark:bg-zinc-950 dark:text-white">
             <AllyoPageHeader title={canManage ? 'Clientes' : 'Meus clientes'} actions={canManage ? <AllyoPrimaryButton onClick={() => setIsCreateOpen(true)}><Plus size={15} /> Novo cliente</AllyoPrimaryButton> : undefined} />
             <section aria-label="Clientes ativos">
-                {clients.map((client) => (
+                {isLoading ? (
+                    <ClientRowsSkeleton count={5} />
+                ) : clients.map((client) => (
                     <button
                         key={client.id}
                         type="button"
