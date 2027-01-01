@@ -145,86 +145,94 @@ const AllyoEarningsRulesView = () => {
         const profile = rules[profileKey];
         return (
             <section className={`rounded-[16px] border bg-white p-5 dark:bg-zinc-900 ${ALLYO_BORDER}`}>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
+                <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
                         <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{profile.label}</h3>
-                        <p className="mt-1 text-xs text-zinc-500">{subtitle}</p>
+                        <p className="mt-1 text-xs leading-5 text-zinc-500">{subtitle}</p>
                     </div>
                     <button
                         type="button"
                         onClick={() => addTier(profileKey)}
-                        className="inline-flex items-center gap-1 rounded-full border border-zinc-200 px-3 py-1.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-zinc-200 px-3 py-1.5 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200"
                     >
-                        <Plus size={12} /> Adicionar faixa
+                        <Plus size={12} /> Faixa
                     </button>
                 </div>
 
-                <div className="mt-4 space-y-2.5">
+                <div className="mt-4 space-y-3">
                     {profile.tiers.map((tier, idx) => (
-                        <div key={idx} className="grid grid-cols-1 gap-2 rounded-xl border border-zinc-200 bg-[#fafbf8] p-3 sm:grid-cols-[minmax(0,1.4fr)_86px_86px_110px_110px_32px] sm:items-end dark:border-zinc-800 dark:bg-zinc-950/60">
-                            <div>
-                                <span className="block text-[10px] font-semibold text-zinc-500">Rótulo da faixa</span>
-                                <input
-                                    value={tier.label}
-                                    onChange={(e) => updateTier(profileKey, idx, { label: e.target.value })}
-                                    className="mt-1 h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-xs outline-none focus:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-900"
-                                />
+                        <div key={idx} className="space-y-2.5 rounded-xl border border-zinc-200 bg-[#fafbf8] p-3.5 dark:border-zinc-800 dark:bg-zinc-950/60">
+                            <div className="flex items-end gap-2">
+                                <div className="min-w-0 flex-1">
+                                    <span className="block text-[10px] font-semibold uppercase tracking-[.05em] text-zinc-500">
+                                        Faixa {idx + 1} · Rótulo exibido ao criativo
+                                    </span>
+                                    <input
+                                        value={tier.label}
+                                        onChange={(e) => updateTier(profileKey, idx, { label: e.target.value })}
+                                        placeholder="Ex.: <30 créditos aprovados"
+                                        className="mt-1 h-9 w-full rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium outline-none focus:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-900"
+                                    />
+                                </div>
+                                <button
+                                    type="button"
+                                    disabled={profile.tiers.length <= 1}
+                                    onClick={() => removeTier(profileKey, idx)}
+                                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-transparent text-zinc-400 hover:border-red-100 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
+                                    title="Remover faixa"
+                                >
+                                    <Trash2 size={14} />
+                                </button>
                             </div>
-                            <div>
-                                <span className="block text-[10px] font-semibold text-zinc-500">Mín. cr.</span>
-                                <input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    value={tier.minCredits}
-                                    onChange={(e) => updateTier(profileKey, idx, { minCredits: Number(e.target.value) || 0 })}
-                                    className="mt-1 h-9 w-full rounded-lg border border-zinc-200 bg-white px-2 text-xs outline-none focus:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-900"
-                                />
+
+                            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                                <div>
+                                    <span className="block text-[10px] font-medium text-zinc-500">De (cr.)</span>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        value={tier.minCredits}
+                                        onChange={(e) => updateTier(profileKey, idx, { minCredits: Number(e.target.value) || 0 })}
+                                        className="mt-1 h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-xs outline-none focus:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-900"
+                                    />
+                                </div>
+                                <div>
+                                    <span className="block text-[10px] font-medium text-zinc-500">Até (cr.)</span>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        placeholder="Sem limite"
+                                        value={tier.maxCredits ?? ''}
+                                        onChange={(e) => updateTier(profileKey, idx, { maxCredits: e.target.value === '' ? null : Number(e.target.value) })}
+                                        className="mt-1 h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-xs outline-none focus:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-900"
+                                    />
+                                </div>
+                                <div>
+                                    <span className="block text-[10px] font-medium text-zinc-500">R$ / crédito</span>
+                                    <input
+                                        type="number"
+                                        step="1"
+                                        min="0"
+                                        value={tier.ratePerCredit}
+                                        onChange={(e) => updateTier(profileKey, idx, { ratePerCredit: Number(e.target.value) || 0 })}
+                                        className="mt-1 h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-xs outline-none focus:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-900"
+                                    />
+                                </div>
+                                <div>
+                                    <span className="block text-[10px] font-medium text-zinc-500">Fixo (R$)</span>
+                                    <input
+                                        type="number"
+                                        step="1"
+                                        min="0"
+                                        placeholder="Opcional"
+                                        value={tier.fixedAmount ?? ''}
+                                        onChange={(e) => updateTier(profileKey, idx, { fixedAmount: e.target.value === '' ? null : Number(e.target.value) })}
+                                        className="mt-1 h-9 w-full rounded-lg border border-zinc-200 bg-white px-2.5 text-xs outline-none focus:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-900"
+                                    />
+                                </div>
                             </div>
-                            <div>
-                                <span className="block text-[10px] font-semibold text-zinc-500">Máx. cr.</span>
-                                <input
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    placeholder="∞"
-                                    value={tier.maxCredits ?? ''}
-                                    onChange={(e) => updateTier(profileKey, idx, { maxCredits: e.target.value === '' ? null : Number(e.target.value) })}
-                                    className="mt-1 h-9 w-full rounded-lg border border-zinc-200 bg-white px-2 text-xs outline-none focus:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-900"
-                                />
-                            </div>
-                            <div>
-                                <span className="block text-[10px] font-semibold text-zinc-500">R$ / crédito</span>
-                                <input
-                                    type="number"
-                                    step="1"
-                                    min="0"
-                                    value={tier.ratePerCredit}
-                                    onChange={(e) => updateTier(profileKey, idx, { ratePerCredit: Number(e.target.value) || 0 })}
-                                    className="mt-1 h-9 w-full rounded-lg border border-zinc-200 bg-white px-2 text-xs outline-none focus:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-900"
-                                />
-                            </div>
-                            <div>
-                                <span className="block text-[10px] font-semibold text-zinc-500">Valor fixo (opc.)</span>
-                                <input
-                                    type="number"
-                                    step="1"
-                                    min="0"
-                                    placeholder="—"
-                                    value={tier.fixedAmount ?? ''}
-                                    onChange={(e) => updateTier(profileKey, idx, { fixedAmount: e.target.value === '' ? null : Number(e.target.value) })}
-                                    className="mt-1 h-9 w-full rounded-lg border border-zinc-200 bg-white px-2 text-xs outline-none focus:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-900"
-                                />
-                            </div>
-                            <button
-                                type="button"
-                                disabled={profile.tiers.length <= 1}
-                                onClick={() => removeTier(profileKey, idx)}
-                                className="flex h-9 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-30"
-                                title="Remover faixa"
-                            >
-                                <Trash2 size={14} />
-                            </button>
                         </div>
                     ))}
                 </div>
