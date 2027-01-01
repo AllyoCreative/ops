@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { BrowserRouter, useSearchParams } from 'react-router-dom'
 import {
   BarChart3,
@@ -6,6 +6,7 @@ import {
   Briefcase,
   Building2,
   CheckSquare,
+  ChevronUp,
   DollarSign,
   FolderKanban,
   Home,
@@ -13,14 +14,19 @@ import {
   MessageSquare,
   Package,
   Palette,
+  RotateCcw,
+  Settings,
   ShieldCheck,
+  UserRound,
   Users,
 } from 'lucide-react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { ToastProvider, useToast } from './context/ToastContext'
 import { GoogleSignInButton } from './components/GoogleSignInButton'
 import AllyoDashboard from './modules/dashboard/components/AllyoDashboard'
-import { isEarningsEligibleUser } from './modules/dashboard/components/allyo/allyoUserPresentation'
+import { ALLYO_CATEGORY_LABELS, isEarningsEligibleUser } from './modules/dashboard/components/allyo/allyoUserPresentation'
+import { AllyoUserAccountModal, type AccountModalTab } from './modules/dashboard/components/allyo/AllyoUserAccountModal'
+import type { AllyoUserCategory } from './services/allyoService'
 import { allyoService } from './services/allyoService'
 import api from './services/api'
 import type { Organization } from './types'
@@ -267,6 +273,23 @@ function OpsShell() {
     const fromHash = window.location.hash.replace(/^#/, '')
     return fromQuery || fromHash || 'overview'
   })
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [accountModalTab, setAccountModalTab] = useState<AccountModalTab>(null)
+  const userMenuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!userMenuOpen) return
+    const onOutside = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) setUserMenuOpen(false)
+    }
+    const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') setUserMenuOpen(false) }
+    document.addEventListener('mousedown', onOutside)
+    document.addEventListener('keydown', onEsc)
+    return () => {
+      document.removeEventListener('mousedown', onOutside)
+      document.removeEventListener('keydown', onEsc)
+    }
+  }, [userMenuOpen])
 
   useEffect(() => {
     if (!user) return
@@ -435,22 +458,77 @@ function OpsShell() {
               {lockingInternal ? 'Ativando...' : 'Ativar trava interna'}
             </button>
           )}
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-zinc-900">{user.name}</p>
-              <p className="truncate text-[11px] text-zinc-500">{user.role}</p>
-            </div>
+          <div ref={userMenuRef} className="relative">
+            {userMenuOpen && (
+              <div className="absolute bottom-[calc(100%+8px)] left-0 right-0 z-50 rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-[0_14px_36px_rgba(13,30,29,0.14)]">
+                <button
+                  type="button"
+                  onClick={() => { setUserMenuOpen(false); setAccountModalTab('preferences') }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-zinc-800 transition hover:bg-zinc-100"
+                >
+                  <Settings size={15} className="text-[#739044]" />
+                  <span>Preferências</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setUserMenuOpen(false); setAccountModalTab('profile') }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-zinc-800 transition hover:bg-zinc-100"
+                >
+                  <UserRound size={15} className="text-[#739044]" />
+                  <span>Meu perfil</span>
+                </button>
+                {impersonation && (
+                  <button
+                    type="button"
+                    onClick={() => { setUserMenuOpen(false); endImpersonation() }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-amber-800 transition hover:bg-amber-50"
+                  >
+                    <RotateCcw size={15} className="text-amber-600" />
+                    <span className="truncate">Sair da personificação</span>
+                  </button>
+                )}
+                <div className="my-1 h-px bg-zinc-100" />
+                <button
+                  type="button"
+                  onClick={() => { setUserMenuOpen(false); logout() }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-zinc-800 transition hover:bg-red-50 hover:text-red-700"
+                >
+                  <LogOut size={15} className="text-zinc-500" />
+                  <span>Logout</span>
+                </button>
+              </div>
+            )}
+
             <button
               type="button"
-              onClick={logout}
-              title="Sair"
-              className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900"
+              onClick={() => setUserMenuOpen((prev) => !prev)}
+              className="flex w-full items-center justify-between gap-2.5 rounded-xl px-1.5 py-1.5 text-left transition hover:bg-zinc-200/70"
             >
-              <LogOut size={15} />
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#0d1e1d] text-[11px] font-bold text-[#d7e7b1]">
+                  {user.avatarUrl ? (
+                    <img src={user.avatarUrl} alt={user.name} className="h-full w-full object-cover" />
+                  ) : (
+                    user.avatarInitials || user.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()
+                  )}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-zinc-900">{user.name}</p>
+                  <p className="truncate text-[11px] text-zinc-500">
+                    {user.jobTitle?.trim() || (user.category && ALLYO_CATEGORY_LABELS[user.category as AllyoUserCategory]) || user.role}
+                  </p>
+                </div>
+              </div>
+              <ChevronUp
+                size={15}
+                className={`shrink-0 text-zinc-400 transition-transform ${userMenuOpen ? 'rotate-180' : ''}`}
+              />
             </button>
           </div>
         </div>
       </aside>
+
+      <AllyoUserAccountModal tab={accountModalTab} onClose={() => setAccountModalTab(null)} />
 
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {impersonation && (
