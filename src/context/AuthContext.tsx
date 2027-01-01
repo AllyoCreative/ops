@@ -26,7 +26,9 @@ const IMPERSONATION_KEY = 'allyo_ops_impersonation'
 
 function readImpersonationState(): OpsImpersonationState | null {
   try {
-    const raw = window.sessionStorage.getItem(IMPERSONATION_KEY)
+    const raw =
+      window.localStorage.getItem(IMPERSONATION_KEY) ||
+      window.sessionStorage.getItem(IMPERSONATION_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<OpsImpersonationState>
     if (!parsed.actorToken || !parsed.targetName) return null
@@ -34,6 +36,11 @@ function readImpersonationState(): OpsImpersonationState | null {
   } catch {
     return null
   }
+}
+
+function clearImpersonationState() {
+  try { window.localStorage.removeItem(IMPERSONATION_KEY) } catch {}
+  try { window.sessionStorage.removeItem(IMPERSONATION_KEY) } catch {}
 }
 
 interface AuthContextValue {
@@ -71,8 +78,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [])
 
   const logout = useCallback(() => {
+    clearImpersonationState()
     clearOpsToken()
     socketService.disconnect()
+    setImpersonation(null)
     setUser(null)
   }, [])
 
@@ -161,7 +170,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         targetRole: targetUser?.jobTitle || targetUser?.category || targetUser?.role || undefined,
         returnUrl: existing?.returnUrl || returnUrl || window.location.href,
       }
-      try { window.sessionStorage.setItem(IMPERSONATION_KEY, JSON.stringify(nextState)) } catch {}
+      try { window.localStorage.setItem(IMPERSONATION_KEY, JSON.stringify(nextState)) } catch {}
       setImpersonation(nextState)
     }
     if (token) setOpsToken(token)
@@ -170,7 +179,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const endImpersonation = useCallback(() => {
     const saved = readImpersonationState()
-    try { window.sessionStorage.removeItem(IMPERSONATION_KEY) } catch {}
+    clearImpersonationState()
     setImpersonation(null)
     if (saved?.actorToken) {
       setOpsToken(saved.actorToken)
