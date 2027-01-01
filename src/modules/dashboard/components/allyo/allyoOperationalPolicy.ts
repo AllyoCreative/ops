@@ -32,9 +32,10 @@ interface StackTask {
 }
 
 export const payableTaskIdsAfterStackClosure = (tasks: StackTask[]): Set<string> => {
-    const byId = new Map(tasks.map((task) => [task.id, task]));
+    const activeTasks = tasks.filter((task) => normalizeAllyoTaskStatus(task.status) !== 'Inativa');
+    const byId = new Map(activeTasks.map((task) => [task.id, task]));
     const neighbors = new Map<string, Set<string>>();
-    for (const task of tasks) {
+    for (const task of activeTasks) {
         if (!neighbors.has(task.id)) neighbors.set(task.id, new Set());
         for (const dependency of task.dependsOn || []) {
             if (!byId.has(dependency)) continue;
@@ -45,7 +46,7 @@ export const payableTaskIdsAfterStackClosure = (tasks: StackTask[]): Set<string>
     }
     const payable = new Set<string>();
     const visited = new Set<string>();
-    for (const task of tasks) {
+    for (const task of activeTasks) {
         if (visited.has(task.id)) continue;
         const component: StackTask[] = [];
         const queue = [task.id];
@@ -57,7 +58,7 @@ export const payableTaskIdsAfterStackClosure = (tasks: StackTask[]): Set<string>
             if (member) component.push(member);
             for (const neighbor of neighbors.get(id) || []) if (!visited.has(neighbor)) queue.push(neighbor);
         }
-        const closed = component.every((member) => normalizeAllyoTaskStatus(member.status) === 'Concluída');
+        const closed = component.length > 0 && component.every((member) => normalizeAllyoTaskStatus(member.status) === 'Concluída');
         if (closed) component.forEach((member) => payable.add(member.id));
     }
     return payable;

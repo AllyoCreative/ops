@@ -7,6 +7,7 @@ export interface OpsUser {
   name: string
   email: string
   role: string
+  category?: string | null
   avatarInitials?: string
   avatarColor?: string
   avatarUrl?: string | null

@@ -4,6 +4,7 @@ import AllyoOverviewView from './allyo/AllyoOverviewView';
 import AllyoInboxView from './allyo/AllyoInboxView';
 import AllyoTasksView from './allyo/AllyoTasksView';
 import AllyoEarningsView from './allyo/AllyoEarningsView';
+import AllyoEarningsRulesView from './allyo/AllyoEarningsRulesView';
 import AllyoCreativePanelView from './allyo/AllyoCreativePanelView';
 import AllyoClientsView from './allyo/AllyoClientsView';
 import AllyoUsersView from './allyo/AllyoUsersView';
@@ -60,6 +61,8 @@ const AllyoDashboard: React.FC<AllyoDashboardProps> = ({ activeView, user, organ
         case 'management-catalog':
         case 'catalog':
             return canManageAccess ? <AllyoCatalogView /> : <AccessDenied title="Produtos" />;
+        case 'management-earnings':
+            return canManageAccess ? <AllyoEarningsRulesView /> : <AccessDenied title="Remuneração" />;
         case 'task-detail':
             return <AllyoTaskDetailView userName={user?.name} />;
         default: {

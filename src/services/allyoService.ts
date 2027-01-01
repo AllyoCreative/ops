@@ -932,6 +932,34 @@ export const allyoService = {
         const response = await api.post('/ops/bootstrap-internal');
         return response.data;
     },
+
+    async getEarningsRules(): Promise<{ rules: EarningsRulesConfig; defaults: EarningsRulesConfig }> {
+        const response = await api.get('/ops/earnings-rules');
+        return response.data;
+    },
+
+    async updateEarningsRules(rules: EarningsRulesConfig): Promise<{ rules: EarningsRulesConfig }> {
+        const response = await api.put('/ops/earnings-rules', rules);
+        return response.data;
+    },
 };
+
+export interface EarningsTier {
+    minCredits: number;
+    maxCredits: number | null;
+    ratePerCredit: number;
+    fixedAmount?: number | null;
+    label: string;
+}
+
+export interface EarningsProfileRule {
+    label: string;
+    tiers: EarningsTier[];
+}
+
+export interface EarningsRulesConfig {
+    artDirector: EarningsProfileRule;
+    creative: EarningsProfileRule;
+}
 
 export default allyoService;

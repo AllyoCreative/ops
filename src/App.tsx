@@ -20,6 +20,7 @@ import { AuthProvider, useAuth } from './context/AuthContext'
 import { ToastProvider, useToast } from './context/ToastContext'
 import { GoogleSignInButton } from './components/GoogleSignInButton'
 import AllyoDashboard from './modules/dashboard/components/AllyoDashboard'
+import { isEarningsEligibleUser } from './modules/dashboard/components/allyo/allyoUserPresentation'
 import { allyoService } from './services/allyoService'
 import api from './services/api'
 import type { Organization } from './types'
@@ -325,6 +326,7 @@ function OpsShell() {
   if (!user) return <OpsLoginScreen />
 
   const isAdmin = ['ADMIN', 'OWNER', 'SUPER_ADMIN'].includes(String(user.role || '').toUpperCase())
+  const canViewEarnings = isEarningsEligibleUser(user)
 
   const navPrimary = [
     { id: 'overview', label: 'Visão Geral', icon: Home },
@@ -333,7 +335,7 @@ function OpsShell() {
     { id: 'creative-panel', label: 'Painel Criativo', icon: Palette },
     { id: 'clients', label: 'Meus Clientes', icon: Briefcase },
     { id: 'metrics', label: 'Métricas', icon: BarChart3 },
-    { id: 'earnings', label: 'Ganhos', icon: DollarSign },
+    ...(canViewEarnings ? [{ id: 'earnings', label: 'Ganhos', icon: DollarSign }] : []),
     { id: 'playbook', label: 'Playbook', icon: BookOpen },
   ]
 
@@ -342,6 +344,7 @@ function OpsShell() {
     { id: 'management-clients', label: 'Clientes', icon: Building2 },
     { id: 'management-users', label: 'Usuários', icon: Users },
     { id: 'management-catalog', label: 'Produtos', icon: Package },
+    { id: 'management-earnings', label: 'Remuneração', icon: DollarSign },
   ]
 
   return (
