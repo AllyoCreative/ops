@@ -332,7 +332,7 @@ const AllyoEarningsView = () => {
             <div className="grid min-h-[calc(100%_-_75px)] grid-cols-1 xl:grid-cols-[360px_minmax(0,1fr)]">
                 <aside className={`border-b xl:border-b-0 xl:border-r ${ALLYO_BORDER}`}>
                     <div className={`border-b p-[30px] ${ALLYO_BORDER}`}>
-                        <span className="block text-[10px] font-semibold uppercase tracking-[.06em] text-[#9f9f9f]">Saldo</span>
+                        <span className="block text-xs font-medium text-[#8a8a8a]">Saldo</span>
                         <strong className="mt-[5px] block font-season text-[24px] font-normal">
                             {formatBrl(totalEarnings)}
                         </strong>
@@ -344,7 +344,7 @@ const AllyoEarningsView = () => {
                         </p>
                         <div className="mt-5 rounded-[12px] border border-[#dce7c4] bg-[#f8faf3] p-3.5 dark:border-[#d0f08e]/20 dark:bg-[#d0f08e]/5">
                             <div className="flex items-center justify-between gap-3">
-                                <span className="text-[10px] font-bold uppercase tracking-[.06em] text-[#739044] dark:text-[#d0f08e]">Seu nível atual</span>
+                                <span className="text-[11px] font-semibold text-[#739044] dark:text-[#d0f08e]">Seu nível atual</span>
                                 <span className="text-xs font-semibold text-black dark:text-white">{approvedCredits.toLocaleString('pt-BR')} créditos aprovados</span>
                             </div>
                             <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#e5ecd7] dark:bg-zinc-800">
