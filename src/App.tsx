@@ -373,12 +373,8 @@ function OpsShell() {
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-white text-zinc-900">
       <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-200 bg-[#f8f9f8]">
-        <div className="flex items-center gap-2.5 border-b border-zinc-200 px-4 py-3.5">
-          <img src="/brands/allyo.svg" alt="Allyo" className="h-7 w-7 rounded-md" />
-          <div className="min-w-0">
-            <strong className="block text-sm font-semibold leading-tight text-zinc-900">Allyo Ops</strong>
-            <span className="block text-[11px] text-zinc-500">ops.allyo.com.br</span>
-          </div>
+        <div className="flex h-[75px] shrink-0 items-center border-b border-zinc-200 px-5">
+          <img src="/brands/allyo-logo.svg" alt="Allyo" className="h-[26px] w-auto" />
         </div>
 
         <nav className="custom-scrollbar flex-1 overflow-y-auto px-3 py-4 space-y-5">
