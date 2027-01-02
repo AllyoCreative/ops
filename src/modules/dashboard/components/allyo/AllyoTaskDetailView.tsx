@@ -392,11 +392,16 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
     const canSendForReview = permissionsLoaded && !isClientView && isTaskInProgress && !isCurrentlyBlocked && !isInactive && !isSendingReview && !isAnyFileUploading && isCurrentVersionSelected && hasApprovalReady && hasSourceReady;
 
     useEffect(() => {
-        setStatus(isTaskBlocked ? 'Bloqueada' : task.status === 'Iniciar' ? 'Nova' : task.status === 'Concluída' ? 'Entregue' : task.status);
+        if (!liveTask) return;
+        const effectiveStatus = taskChanges.status || liveTask.status;
+        setStatus(isTaskBlocked ? 'Bloqueada' : effectiveStatus === 'Iniciar' ? 'Nova' : effectiveStatus === 'Concluída' ? 'Entregue' : effectiveStatus);
+    }, [isTaskBlocked, liveTask?.id, liveTask?.status, taskChanges.status]);
+
+    useEffect(() => {
         setTaskChanges({});
         setAdministrativeBlock(null);
         setActiveTab('details');
-    }, [isTaskBlocked, sourceTask.id]);
+    }, [taskId]);
 
     useEffect(() => {
         if (!liveDemand) return;
@@ -764,7 +769,7 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
             </header>
 
             <section className={`sticky top-[75px] z-30 flex flex-wrap items-center gap-x-6 gap-y-3 border-b bg-white/95 px-5 py-3 backdrop-blur-sm sm:px-[30px] dark:bg-zinc-950/95 ${ALLYO_BORDER}`}>
-                <div className="flex items-center gap-[10px]"><span className="text-sm text-[#a4a4a4]">Status</span>{isCurrentlyBlocked || isInactive || isClientView || !permissionsLoaded ? <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f1f2ef] px-3 py-2 text-xs font-semibold text-[#737a72] dark:bg-zinc-800 dark:text-zinc-300"><span className={`h-1.5 w-1.5 rounded-full ${isInactive ? 'bg-red-400' : status === 'Em revisão' ? 'bg-amber-400' : 'bg-[#8e958d]'}`} />{isInactive ? 'Inativa' : isCurrentlyBlocked ? 'Bloqueada' : status}</span> : <FilterSelect label="Status" value={status} options={statusOptions} onChange={updateStatus} includeAll={false} />}</div>
+                <div className="flex items-center gap-[10px]"><span className="text-sm text-[#a4a4a4]">Status</span>{isCurrentlyBlocked || isInactive || isClientView || !permissionsLoaded || (status === 'Entregue' && !canManageTask) ? <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f1f2ef] px-3 py-2 text-xs font-semibold text-[#737a72] dark:bg-zinc-800 dark:text-zinc-300"><span className={`h-1.5 w-1.5 rounded-full ${isInactive ? 'bg-red-400' : status === 'Entregue' ? 'bg-emerald-500' : status === 'Em revisão' ? 'bg-amber-400' : 'bg-[#8e958d]'}`} />{isInactive ? 'Inativa' : isCurrentlyBlocked ? 'Bloqueada' : status === 'Entregue' ? 'Concluída' : status}</span> : <FilterSelect label="Status" value={status === 'Entregue' ? 'Concluída' : status} options={statusOptions} onChange={updateStatus} includeAll={false} />}</div>
                 <MetaItem
                     label="Créditos da tarefa"
                     value={

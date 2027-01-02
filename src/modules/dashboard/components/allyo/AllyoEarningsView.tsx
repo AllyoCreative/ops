@@ -15,7 +15,7 @@ import { EarningsTableSkeleton } from './AllyoSkeletons';
 import { allyoService, type AllyoDemand, type EarningsRulesConfig, type EarningsTier } from '../../../../services/allyoService';
 import { normalizeAllyoTaskStatus, payableTaskIdsAfterStackClosure } from './allyoOperationalPolicy';
 import { useAuth } from '../../../../context/AuthContext';
-import { isArtDirectorUser, isEarningsEligibleUser, normalizeAllyoPerson } from './allyoUserPresentation';
+import { isArtDirectorUser, isEarningsEligibleUser, isOperationalSupportOrManagement, normalizeAllyoPerson } from './allyoUserPresentation';
 
 interface DeliveryRow {
     id: string;
@@ -80,14 +80,26 @@ export function isTaskAssignedToUser(
     task: NonNullable<AllyoDemand['tasksList']>[number],
     user: { id?: string; name?: string | null },
 ): boolean {
-    const members = (task as any).members as Array<{ userId?: string; name?: string; role?: string }> | undefined;
+    const matchesMember = (m?: { userId?: string; name?: string } | null) => {
+        if (!m) return false;
+        if (user.id && m.userId && m.userId === user.id) return true;
+        if (user.name && m.name && normalizeAllyoPerson(m.name) === normalizeAllyoPerson(user.name)) return true;
+        return false;
+    };
+
+    const members = (task as any).members as Array<{ userId?: string; name?: string; role?: string; jobTitle?: string | null; category?: string | null }> | undefined;
     if (Array.isArray(members) && members.length > 0) {
         const responsible = members.find((m) => m.role === 'RESPONSIBLE');
         if (responsible) {
-            if (user.id && responsible.userId) return responsible.userId === user.id;
-            if (user.name && responsible.name) return normalizeAllyoPerson(responsible.name) === normalizeAllyoPerson(user.name);
+            if (matchesMember(responsible)) return true;
+            // Se o slot principal ainda estiver com alguém de gestão/admin (não elegível a ganhos),
+            // reconhece o especialista criativo alocado na equipe da tarefa.
+            if (isOperationalSupportOrManagement(responsible)) {
+                return members.some((m) => matchesMember(m));
+            }
             return false;
         }
+        if (members.some((m) => matchesMember(m))) return true;
     }
     const assigneeName = (task as any).assigneeName || task.assignee || '';
     if (!assigneeName || !user.name) return false;
