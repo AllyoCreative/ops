@@ -1141,7 +1141,36 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
                             sourceAccept={deliveryProfile?.sourceAccept}
                             allowSourceLink={deliveryProfile?.allowSourceLink ?? true}
                           />
-                        : <DeliveryWorkspace kind={deliverableKind} task={presentationTask} itemCountOverride={catalogStructuredQuantity} approvalLabel={deliveryProfile?.approvalLabel} sourceLabel={deliveryProfile?.sourceLabel} prerequisiteCopy={prerequisiteCopy} />)}
+                        : <DeliveryWorkspace
+                            kind={deliverableKind}
+                            task={presentationTask}
+                            itemCountOverride={catalogStructuredQuantity}
+                            approvalLabel={deliveryProfile?.approvalLabel}
+                            sourceLabel={deliveryProfile?.sourceLabel}
+                            prerequisiteCopy={prerequisiteCopy}
+                            canAttachApprovalPdf={isTaskInProgress && !isCurrentlyBlocked && !isInactive}
+                            onAttachApprovalPdf={async (pdfFile) => {
+                                if (!isTaskInProgress || isCurrentlyBlocked || isInactive) {
+                                    addToast({ type: 'info', title: 'Inicie a tarefa primeiro', message: "Mude o status para 'Em andamento' ou 'Alteração' para anexar o PDF." });
+                                    return false;
+                                }
+                                const projectId = task.projectId || liveDemand?.id || task.id;
+                                const tempId = `storyboard-pdf-${Date.now()}`;
+                                updateVersionFiles('approval', [{ id: tempId, name: pdfFile.name, size: pdfFile.size, file: pdfFile, uploading: true, progress: 12 }]);
+                                try {
+                                    const uploaded = await allyoService.uploadDeliveryFile(projectId, pdfFile, (progress) => {
+                                        updateVersionFiles('approval', [{ id: tempId, name: pdfFile.name, size: pdfFile.size, file: pdfFile, uploading: true, progress }]);
+                                    });
+                                    updateVersionFiles('approval', [{ id: tempId, name: pdfFile.name, size: pdfFile.size, fileKey: uploaded.fileKey, fileUrl: uploaded.fileUrl, uploading: false, progress: 100 }]);
+                                    addToast({ type: 'success', title: 'PDF do Storyboard anexado', message: 'O arquivo já está pronto na seção "Arquivo para aprovação".' });
+                                    return true;
+                                } catch (err: any) {
+                                    updateVersionFiles('approval', [{ id: tempId, name: pdfFile.name, size: pdfFile.size, uploading: false, error: err?.message || 'Erro no envio' }]);
+                                    addToast({ type: 'error', title: 'Erro ao anexar PDF', message: err?.message || 'Não foi possível enviar o PDF gerado.' });
+                                    return false;
+                                }
+                            }}
+                          />)}
                     {permissionsLoaded && !isClientView && !isMultiDeliverable && !isCopyDeliverable && (
                         <VersionBundle
                             kind={deliverableKind}

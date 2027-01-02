@@ -69,6 +69,8 @@ export const DeliveryWorkspace = ({
     approvalLabel,
     sourceLabel,
     prerequisiteCopy,
+    onAttachApprovalPdf,
+    canAttachApprovalPdf,
 }: {
     kind: DeliverableKind;
     task: AllyoTask;
@@ -76,6 +78,8 @@ export const DeliveryWorkspace = ({
     approvalLabel?: string;
     sourceLabel?: string;
     prerequisiteCopy?: PrerequisiteCopySource | null;
+    onAttachApprovalPdf?: (file: File) => Promise<boolean>;
+    canAttachApprovalPdf?: boolean;
 }) => {
     if (kind === 'carousel') return <CarouselWorkspace task={task} itemCountOverride={itemCountOverride} />;
     if (kind === 'storyboard') {
@@ -84,6 +88,8 @@ export const DeliveryWorkspace = ({
                 task={task}
                 itemCountOverride={itemCountOverride}
                 prerequisiteCopy={prerequisiteCopy}
+                onAttachApprovalPdf={onAttachApprovalPdf}
+                canAttachApprovalPdf={canAttachApprovalPdf}
             />
         );
     }
@@ -191,53 +197,71 @@ const htmlToScriptLines = (raw: string): string[] => {
     const text = raw
         .replace(/<\s*br\s*\/?>/gi, '\n')
         .replace(/<\/\s*(?:p|div|li|h[1-6]|tr|blockquote)\s*>/gi, '\n')
+        .replace(/<\/\s*(?:strong|b|em|span)\s*>/gi, ' ')
         .replace(/<[^>]+>/g, '')
         .replace(/&nbsp;/gi, ' ')
         .replace(/&amp;/gi, '&')
         .replace(/&lt;/gi, '<')
         .replace(/&gt;/gi, '>')
         .replace(/&quot;/gi, '"')
-        .replace(/&#39;/gi, "'");
+        .replace(/&#39;/gi, "'")
+        // Garante quebra de linha antes de marcadores inline como "Cena 1Roteiro..." ou "... Cena 2 ..."
+        .replace(/(?!^)\b((?:cena|scene|quadro|take|bloco|slide)\s*0*\d{1,3})\b/gi, '\n$1');
     return text
         .split(/\r?\n/)
-        .map((line) => line.trim())
+        .map((line) => line.replace(/\s+/g, ' ').trim())
         .filter(Boolean);
 };
 
-const SCENE_HEADER_REGEX = /^(?:cena|scene|quadro|take|bloco|slide)\s*0*(\d{1,3})\s*(?:[:\-–—.]\s*(.*))?$/i;
+// Aceita: "Cena 1", "Cena 1: Abertura", "Cena 1 - Abertura", "Cena 1 Roteiro copy", "Cena 1Roteiro copy"
+const SCENE_HEADER_REGEX = /^(?:cena|scene|quadro|take|bloco|slide)\s*0*(\d{1,3})(?:\s*[:\-–—.]\s*|\s+|(?=[A-Za-zÀ-ÿ]))(.*)$/i;
+
+const parseScriptScenes = (
+    prerequisiteCopy?: PrerequisiteCopySource | null,
+): Map<number, { title?: string; body: string[] }> => {
+    const parsedByIndex = new Map<number, { title?: string; body: string[] }>();
+    if (!prerequisiteCopy?.content) return parsedByIndex;
+
+    const lines = htmlToScriptLines(prerequisiteCopy.content);
+    let currentIndex: number | null = null;
+    for (const line of lines) {
+        const match = line.match(SCENE_HEADER_REGEX);
+        if (match) {
+            const num = Number(match[1]);
+            if (Number.isInteger(num) && num >= 1 && num <= 100) {
+                currentIndex = num - 1;
+                const existing = parsedByIndex.get(currentIndex) || { body: [] };
+                const rest = (match[2] || '').trim();
+                if (rest) {
+                    // Se o texto na mesma linha for curto (<= 40 chars) e não parecer frase longa, usa como título; caso contrário, coloca na locução/copy
+                    if (rest.length <= 36 && !/[.!?]/.test(rest) && !existing.title) {
+                        existing.title = rest;
+                    } else {
+                        existing.body.push(rest);
+                    }
+                }
+                parsedByIndex.set(currentIndex, existing);
+                continue;
+            }
+        }
+        if (currentIndex !== null) {
+            const existing = parsedByIndex.get(currentIndex) || { body: [] };
+            existing.body.push(line);
+            parsedByIndex.set(currentIndex, existing);
+        }
+    }
+    return parsedByIndex;
+};
 
 const buildInitialStoryboardScenes = (
     targetCount: number,
     prerequisiteCopy?: PrerequisiteCopySource | null,
-): StoryboardScene[] => {
+): { scenes: StoryboardScene[]; matchedCount: number } => {
     const safeCount = Math.max(1, Math.min(100, targetCount || 1));
-    const parsedByIndex = new Map<number, { title?: string; body: string[] }>();
-
-    if (prerequisiteCopy?.content) {
-        const lines = htmlToScriptLines(prerequisiteCopy.content);
-        let currentIndex: number | null = null;
-        for (const line of lines) {
-            const match = line.match(SCENE_HEADER_REGEX);
-            if (match) {
-                const num = Number(match[1]);
-                if (Number.isInteger(num) && num >= 1 && num <= 100) {
-                    currentIndex = num - 1;
-                    const existing = parsedByIndex.get(currentIndex) || { body: [] };
-                    if (match[2]?.trim()) existing.title = match[2].trim();
-                    parsedByIndex.set(currentIndex, existing);
-                    continue;
-                }
-            }
-            if (currentIndex !== null) {
-                const existing = parsedByIndex.get(currentIndex) || { body: [] };
-                existing.body.push(line);
-                parsedByIndex.set(currentIndex, existing);
-            }
-        }
-    }
+    const parsedByIndex = parseScriptScenes(prerequisiteCopy);
 
     const total = Math.max(safeCount, parsedByIndex.size > 0 ? Math.max(...Array.from(parsedByIndex.keys())) + 1 : 0);
-    return Array.from({ length: total }, (_, index) => {
+    const scenes = Array.from({ length: total }, (_, index) => {
         const parsed = parsedByIndex.get(index);
         return {
             id: `scene-${index + 1}`,
@@ -250,16 +274,160 @@ const buildInitialStoryboardScenes = (
             notes: '',
         };
     });
+    return { scenes, matchedCount: parsedByIndex.size };
+};
+
+const loadImageAsJpegDataUrl = (url: string): Promise<{ dataUrl: string; width: number; height: number } | null> =>
+    new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+            try {
+                const maxW = 1280;
+                const scale = img.naturalWidth > maxW ? maxW / img.naturalWidth : 1;
+                const w = Math.max(1, Math.round(img.naturalWidth * scale));
+                const h = Math.max(1, Math.round(img.naturalHeight * scale));
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return resolve(null);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, w, h);
+                ctx.drawImage(img, 0, 0, w, h);
+                resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.88), width: w, height: h });
+            } catch {
+                resolve(null);
+            }
+        };
+        img.onerror = () => resolve(null);
+        img.src = url;
+    });
+
+const buildStoryboardPdfFile = async (scenes: StoryboardScene[], projectTitle: string): Promise<File> => {
+    const { jsPDF } = await import('jspdf');
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const pageW = doc.internal.pageSize.getWidth(); // 297mm
+    const pageH = doc.internal.pageSize.getHeight(); // 210mm
+    const margin = 14;
+    const contentW = pageW - margin * 2;
+
+    for (let index = 0; index < scenes.length; index += 1) {
+        const item = scenes[index];
+        if (index > 0) doc.addPage();
+
+        // Cabeçalho escuro da cena
+        doc.setFillColor(23, 32, 25);
+        doc.roundedRect(margin, margin, contentW, 13, 2.5, 2.5, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(11);
+        doc.text(`Cena ${index + 1} · ${item.title || `Cena ${index + 1}`}`, margin + 5, margin + 8.3);
+
+        doc.setTextColor(208, 240, 142);
+        doc.setFontSize(9.5);
+        const rightMeta = `${item.duration || '05s'}  |  ${index + 1} / ${scenes.length}`;
+        doc.text(rightMeta, pageW - margin - 5, margin + 8.3, { align: 'right' });
+
+        // Área do frame (16:9 à esquerda) + detalhes à direita
+        const topY = margin + 18;
+        const frameW = 148;
+        const frameH = Math.round((frameW * 9) / 16); // ~83mm
+        const rightX = margin + frameW + 8;
+        const rightW = contentW - frameW - 8;
+
+        doc.setDrawColor(220, 224, 214);
+        doc.setFillColor(246, 247, 243);
+        doc.roundedRect(margin, topY, frameW, frameH, 2.5, 2.5, 'FD');
+
+        const imgData = item.preview ? await loadImageAsJpegDataUrl(item.preview) : null;
+        if (imgData) {
+            const boxRatio = frameW / frameH;
+            const imgRatio = imgData.width / imgData.height;
+            let drawW = frameW;
+            let drawH = frameH;
+            let offsetX = margin;
+            let offsetY = topY;
+            if (imgRatio > boxRatio) {
+                drawH = frameW / imgRatio;
+                offsetY = topY + (frameH - drawH) / 2;
+            } else {
+                drawW = frameH * imgRatio;
+                offsetX = margin + (frameW - drawW) / 2;
+            }
+            doc.addImage(imgData.dataUrl, 'JPEG', offsetX, offsetY, drawW, drawH);
+        } else {
+            doc.setTextColor(150, 156, 148);
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(10);
+            doc.text('Frame da cena', margin + frameW / 2, topY + frameH / 2 + 1.5, { align: 'center' });
+        }
+
+        // Coluna direita: Locução / Copy e Lettering
+        const drawFieldBox = (x: number, y: number, w: number, h: number, label: string, body: string) => {
+            doc.setDrawColor(226, 229, 221);
+            doc.setFillColor(255, 255, 255);
+            doc.roundedRect(x, y, w, h, 2, 2, 'FD');
+            doc.setTextColor(114, 137, 76);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8);
+            doc.text(label, x + 4, y + 6);
+            doc.setTextColor(35, 38, 35);
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(9.5);
+            const lines = doc.splitTextToSize(body.trim() || '—', w - 8);
+            const maxLines = Math.max(1, Math.floor((h - 11) / 4.6));
+            doc.text(lines.slice(0, maxLines), x + 4, y + 11.5);
+        };
+
+        const locH = 48;
+        const letH = frameH - locH - 4;
+        drawFieldBox(rightX, topY, rightW, locH, 'Locução / Copy', item.locution);
+        drawFieldBox(rightX, topY + locH + 4, rightW, letH, 'Lettering (texto em tela)', item.lettering);
+
+        // Linha inferior: Diretriz visual | Links & Observações
+        const bottomY = topY + frameH + 6;
+        const bottomH = pageH - bottomY - margin - 6;
+        const halfW = (contentW - 6) / 2;
+
+        drawFieldBox(margin, bottomY, halfW, bottomH, 'Diretriz visual / Ação e movimento', item.action);
+
+        const refsText = [
+            item.referenceLinks.length > 0 ? item.referenceLinks.join('\n') : '',
+            item.notes ? `Obs.: ${item.notes}` : '',
+        ].filter(Boolean).join('\n\n');
+        drawFieldBox(margin + halfW + 6, bottomY, halfW, bottomH, 'Links de banco de mídia e observações', refsText);
+
+        // Rodapé discreto
+        doc.setTextColor(150, 150, 150);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.text(`Storyboard · ${projectTitle}`, margin, pageH - 6);
+        doc.text(`Duração total estimada: ${sumDuration(scenes)}`, pageW - margin, pageH - 6, { align: 'right' });
+    }
+
+    const safeSlug = projectTitle
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .toLowerCase() || 'storyboard';
+    const blob = doc.output('blob');
+    return new File([blob], `storyboard-${safeSlug}.pdf`, { type: 'application/pdf' });
 };
 
 const StoryboardWorkspace = ({
     task,
     itemCountOverride,
     prerequisiteCopy,
+    onAttachApprovalPdf,
+    canAttachApprovalPdf = true,
 }: {
     task: AllyoTask;
     itemCountOverride?: number;
     prerequisiteCopy?: PrerequisiteCopySource | null;
+    onAttachApprovalPdf?: (file: File) => Promise<boolean>;
+    canAttachApprovalPdf?: boolean;
 }) => {
     const targetCount = getAllyoTaskItemCount(task, getAllyoTaskPresentation(task), itemCountOverride);
     const draftKey = `allyo-storyboard-draft-${task.id}`;
@@ -284,12 +452,14 @@ const StoryboardWorkspace = ({
                 }
             }
         } catch {}
-        return buildInitialStoryboardScenes(targetCount, prerequisiteCopy);
+        return buildInitialStoryboardScenes(targetCount, prerequisiteCopy).scenes;
     });
 
     const [active, setActive] = useState(0);
     const [linkDraft, setLinkDraft] = useState('');
     const [scriptExpanded, setScriptExpanded] = useState(false);
+    const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
+    const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
     const bulkInput = useRef<HTMLInputElement>(null);
     const frameInput = useRef<HTMLInputElement>(null);
     const hydratedKeyRef = useRef<string>('');
@@ -302,7 +472,7 @@ const StoryboardWorkspace = ({
         try {
             if (localStorage.getItem(draftKey)) return;
         } catch {}
-        setScenes(buildInitialStoryboardScenes(targetCount, prerequisiteCopy));
+        setScenes(buildInitialStoryboardScenes(targetCount, prerequisiteCopy).scenes);
         setActive(0);
     }, [task.id, targetCount, prerequisiteCopy, draftKey]);
 
@@ -389,7 +559,12 @@ const StoryboardWorkspace = ({
 
     const reimportFromScript = () => {
         if (!prerequisiteCopy?.content) return;
-        const fresh = buildInitialStoryboardScenes(targetCount, prerequisiteCopy);
+        const { scenes: fresh, matchedCount } = buildInitialStoryboardScenes(targetCount, prerequisiteCopy);
+        if (matchedCount === 0) {
+            setScriptExpanded(true);
+            setSyncFeedback('Nenhuma marcação "Cena 1, Cena 2..." encontrada — roteiro aberto abaixo.');
+            return;
+        }
         setScenes((current) =>
             fresh.map((item, idx) => ({
                 ...item,
@@ -400,6 +575,8 @@ const StoryboardWorkspace = ({
                 notes: current[idx]?.notes || '',
             })),
         );
+        setSyncFeedback(`${matchedCount} ${matchedCount === 1 ? 'cena sincronizada' : 'cenas sincronizadas'} do roteiro.`);
+        setTimeout(() => setSyncFeedback(null), 4000);
     };
 
     const addFrames = (files: FileList | null, replaceCurrent = false) => {
@@ -434,24 +611,39 @@ const StoryboardWorkspace = ({
         });
     };
 
-    const generatePdf = () => {
-        const pages = scenes
-            .map((item, index) => {
-                const refsHtml = item.referenceLinks.length > 0
-                    ? item.referenceLinks.map((link) => `<a href="${escapeHtml(link)}" target="_blank">${escapeHtml(link)}</a>`).join('<br/>')
-                    : '—';
-                return `<section><header>Cena ${index + 1} · ${escapeHtml(item.title)} <small>${escapeHtml(item.duration)}</small></header>${item.preview ? `<img src="${item.preview}" alt="Cena ${index + 1}">` : '<div class="placeholder">Frame da cena</div>'}<div class="grid"><p><b>Locução / Copy</b>${escapeHtml(item.locution).replace(/\n/g, '<br/>') || '—'}</p><p><b>Lettering</b>${escapeHtml(item.lettering).replace(/\n/g, '<br/>') || '—'}</p><p><b>Diretriz visual / Ação e movimento</b>${escapeHtml(item.action).replace(/\n/g, '<br/>') || '—'}</p><p><b>Links de banco de mídia e referências</b>${refsHtml}</p></div>${item.notes ? `<div class="notes"><b>Observações</b>${escapeHtml(item.notes).replace(/\n/g, '<br/>')}</div>` : ''}</section>`;
-            })
-            .join('');
-        const html = `<!doctype html><html><head><title>Storyboard · ${escapeHtml(task.projectName || task.name)}</title><style>body{font-family:Arial,sans-serif;color:#171717;margin:28px}h1{font-size:22px;margin-bottom:4px}p.sub{color:#666;font-size:13px;margin:0 0 20px}section{page-break-inside:avoid;margin:24px 0;border:1px solid #ddd;border-radius:12px;overflow:hidden}header{padding:12px 16px;background:#172019;color:#fff;font-weight:bold;font-size:14px}small{float:right;color:#d0f08e}img,.placeholder{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#f2f3ef}.placeholder{display:grid;place-items:center;color:#999;font-size:13px}.grid{display:grid;grid-template-columns:1fr 1fr}.grid p{min-height:68px;margin:0;padding:14px;border-top:1px solid #ddd;font-size:12.5px;line-height:1.45}.grid p:nth-child(odd){border-right:1px solid #ddd}.notes{padding:12px 14px;border-top:1px solid #ddd;font-size:12px;background:#fafbf8}b{display:block;font-size:10px;text-transform:uppercase;color:#777;margin-bottom:6px}a{color:#2e5a34;word-break:break-all}@media print{body{margin:10mm}section{page-break-inside:avoid}}</style></head><body><h1>Storyboard · ${escapeHtml(task.projectName || task.name)}</h1><p class="sub">${scenes.length} cenas · ${sumDuration(scenes)} estimados</p>${pages}</body></html>`;
-        const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-        const preview = window.open(url, '_blank');
-        if (preview) {
-            preview.onload = () => {
-                preview.focus();
-                preview.print();
+    const handleDownloadPdf = async () => {
+        if (isGeneratingPdf) return;
+        setIsGeneratingPdf(true);
+        try {
+            const pdfFile = await buildStoryboardPdfFile(scenes, task.projectName || task.name);
+            const url = URL.createObjectURL(pdfFile);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = pdfFile.name;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } finally {
+            setIsGeneratingPdf(false);
+        }
+    };
+
+    const handleGenerateAndAttachPdf = async () => {
+        if (isGeneratingPdf) return;
+        setIsGeneratingPdf(true);
+        try {
+            const pdfFile = await buildStoryboardPdfFile(scenes, task.projectName || task.name);
+            if (onAttachApprovalPdf) {
+                await onAttachApprovalPdf(pdfFile);
+            } else {
+                const url = URL.createObjectURL(pdfFile);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = pdfFile.name;
+                link.click();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
-            };
+            }
+        } finally {
+            setIsGeneratingPdf(false);
         }
     };
 
@@ -461,7 +653,7 @@ const StoryboardWorkspace = ({
         <WorkspaceShell
             icon={<ImageIcon size={17} />}
             title={`Storyboard · ${scenes.length} ${scenes.length === 1 ? 'cena' : 'cenas'}`}
-            subtitle="Monte as cenas direto na Allyo com frames, copy, diretrizes e links de banco de mídia — depois gere o PDF para aprovação."
+            subtitle="Monte as cenas direto na Allyo com frames, copy, diretrizes e links de banco de mídia — depois gere e anexe o PDF em 1 clique."
         >
             {prerequisiteCopy && scriptPlainLines.length > 0 && (
                 <div className={`mb-4 overflow-hidden rounded-[12px] border bg-[#f8faf4] dark:bg-zinc-900/60 ${ALLYO_BORDER}`}>
@@ -480,13 +672,18 @@ const StoryboardWorkspace = ({
                             )}
                             <ChevronDown size={14} className={`text-[#777] transition-transform ${scriptExpanded ? 'rotate-180' : ''}`} />
                         </button>
-                        <button
-                            type="button"
-                            onClick={reimportFromScript}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-[#d6dec8] bg-white px-3 py-1 text-[11px] font-semibold text-[#5b6f35] transition hover:bg-[#f2f6ea] dark:border-zinc-700 dark:bg-zinc-900 dark:text-[#d0f08e]"
-                        >
-                            <RotateCcw size={12} /> Sincronizar cenas do roteiro
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            {syncFeedback && (
+                                <span className="text-[11px] font-medium text-[#5b6f35] dark:text-[#d0f08e]">{syncFeedback}</span>
+                            )}
+                            <button
+                                type="button"
+                                onClick={reimportFromScript}
+                                className="inline-flex items-center gap-1.5 rounded-full border border-[#d6dec8] bg-white px-3 py-1 text-[11px] font-semibold text-[#5b6f35] transition hover:bg-[#f2f6ea] dark:border-zinc-700 dark:bg-zinc-900 dark:text-[#d0f08e]"
+                            >
+                                <RotateCcw size={12} /> Sincronizar cenas do roteiro
+                            </button>
+                        </div>
                     </div>
                     {scriptExpanded && (
                         <div className={`max-h-56 overflow-y-auto border-t bg-white px-4 py-3 text-xs leading-6 text-[#3a3f3a] whitespace-pre-wrap dark:bg-zinc-950 dark:text-zinc-300 ${ALLYO_BORDER}`}>
@@ -505,7 +702,25 @@ const StoryboardWorkspace = ({
                     <button type="button" onClick={() => bulkInput.current?.click()} className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[#dedede] bg-white px-3.5 py-2 text-xs font-semibold transition hover:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-900"><Upload size={13} /> Importar frames</button>
                     <input ref={bulkInput} type="file" multiple accept="image/*" className="hidden" onChange={(event) => { addFrames(event.target.files); event.target.value = ''; }} />
                     <button type="button" onClick={addScene} className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[#dedede] bg-white px-3.5 py-2 text-xs font-semibold transition hover:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-900"><Plus size={13} /> Nova cena</button>
-                    <button type="button" onClick={generatePdf} className="inline-flex min-h-9 items-center gap-2 rounded-full bg-[#131f15] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#283d2b]"><Download size={13} /> Gerar PDF</button>
+                    <button
+                        type="button"
+                        disabled={isGeneratingPdf}
+                        onClick={() => void handleDownloadPdf()}
+                        title="Baixar cópia do PDF"
+                        className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#dedede] bg-white px-3.5 py-2 text-xs font-semibold transition hover:border-[#9db669] disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900"
+                    >
+                        <Download size={13} /> Baixar PDF
+                    </button>
+                    <button
+                        type="button"
+                        disabled={isGeneratingPdf || !canAttachApprovalPdf}
+                        onClick={() => void handleGenerateAndAttachPdf()}
+                        title={!canAttachApprovalPdf ? "Mude o status para 'Em andamento' ou 'Alteração' para anexar o PDF" : 'Gerar PDF e anexar diretamente na entrega'}
+                        className="inline-flex min-h-9 items-center gap-2 rounded-full bg-[#131f15] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#283d2b] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                        {isGeneratingPdf ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+                        {isGeneratingPdf ? 'Gerando e anexando...' : 'Gerar PDF e anexar para aprovação'}
+                    </button>
                 </div>
             </div>
 
