@@ -118,8 +118,9 @@ const STRUCTURED_TASKS = new Set<AllyoTaskStructure>(['cards', 'slides', 'scenes
 
 export const getDeclaredItemCount = (value: unknown): number | null => {
     const text = normalize(value);
-    const match = text.match(/\b(\d{1,3})\s*(?:cards?|pecas?|slides?|cenas?|paginas?|secoes?|telas?|frames?)\b/i)
-        || text.match(/\b(?:com|contendo)\s+(\d{1,3})\b/i);
+    const match = text.match(/\b(\d{1,3})\s*(?:cards?|pecas?|slides?|cenas?|paginas?|secoes?|telas?|frames?|dobras?)\b/i)
+        || text.match(/\b(?:com|contendo|para)\s+(\d{1,3})\s*(?:cards?|pecas?|slides?|cenas?|paginas?|secoes?|telas?|frames?|dobras?)?\b/i)
+        || text.match(/\((\d{1,3})\)\s*$/);
     if (!match) return null;
     const count = Number(match[1]);
     return Number.isInteger(count) && count > 0 && count <= 100 ? count : null;

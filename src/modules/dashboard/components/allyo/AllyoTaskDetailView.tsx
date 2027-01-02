@@ -20,7 +20,7 @@ import { mapDemandToAllyoProject } from './allyoProjects';
 import { getTaskResources, buildTaskResources, isReferenceOrLinkItem } from './allyoTaskResourceData';
 import { allyoService, type AllyoCatalogProduct, type AllyoDemand, type AllyoUserCategory } from '../../../../services/allyoService';
 import { useToast } from '../../../../context/ToastContext';
-import { getAllyoTaskItemCount, getAllyoTaskPresentation } from './allyoTaskPresentation';
+import { getAllyoTaskItemCount, getAllyoTaskPresentation, getDeclaredItemCount } from './allyoTaskPresentation';
 import { createProductDeliveryProfile, findCatalogProductForTask } from './allyoProductDelivery';
 import { hasSubstantiveCopyContent } from './allyoCopyContent';
 
@@ -280,11 +280,69 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
     const deliverableKind = getDeliverableKind(presentationTask);
     const taskPresentation = getAllyoTaskPresentation(presentationTask);
     const requestCopy = deliverableCopy[deliverableKind] || deliverableCopy.social;
-    const catalogStructuredQuantity = ['cards', 'slides', 'scenes'].includes(taskPresentation.structure)
-        && Number(catalogProduct?.deliveryQuantity) > 1
-        && Number(catalogProduct?.deliveryQuantity) <= 100
-        ? Number(catalogProduct?.deliveryQuantity)
-        : undefined;
+    const taskBoosterUnits = Number(task.boosterUnits || 0);
+    const taskBoosterCredits = Number(task.boosterCredits || taskBoosterUnits || 0);
+    const baseTaskCredits = taskBoosterCredits > 0 ? Math.max(0.01, Number((task.credits - taskBoosterCredits).toFixed(2))) : task.credits;
+
+    const catalogStructuredQuantity = useMemo(() => {
+        if (!['cards', 'slides', 'scenes', 'sections', 'timeline'].includes(taskPresentation.structure)) {
+            return undefined;
+        }
+        const readNumeric = (val: unknown): number | null => {
+            const n = Number(val);
+            return Number.isInteger(n) && n > 0 && n <= 100 ? n : null;
+        };
+        const taskScope = (task.briefing as any)?.scope || {};
+        const demandScope = (liveDemand?.briefing as any)?.scope || {};
+        const snapshot = (liveDemand?.briefing as any)?.catalogSnapshot || {};
+
+        // 1. Quantidade explícita salva no escopo/snapshot do pedido
+        const explicitFromScope =
+            readNumeric(taskScope.quantity)
+            || readNumeric(taskScope.totalQuantity)
+            || readNumeric(taskScope.scenes)
+            || readNumeric(taskScope.cards)
+            || readNumeric(taskScope.slides)
+            || readNumeric(taskScope.pages)
+            || readNumeric(demandScope.quantity)
+            || readNumeric(demandScope.totalQuantity)
+            || readNumeric(demandScope.scenes)
+            || readNumeric(demandScope.cards)
+            || readNumeric(demandScope.slides)
+            || readNumeric(demandScope.pages)
+            || readNumeric(snapshot.quantity)
+            || readNumeric(snapshot.totalQuantity);
+        if (explicitFromScope && explicitFromScope > 1) return explicitFromScope;
+
+        // 2. Quantidade declarada no título da tarefa, entregáveis ou briefing do pedido
+        const textSources = [
+            task.name,
+            ...(Array.isArray(task.briefing?.deliverables) ? task.briefing.deliverables : []),
+            task.briefing?.objective,
+            task.briefing?.overview,
+            liveDemand?.briefing?.overview,
+            liveDemand?.description,
+        ];
+        for (const source of textSources) {
+            const declared = getDeclaredItemCount(source);
+            if (declared && declared > 1) return declared;
+        }
+
+        // 3. Cálculo exato pela regra do catálogo a partir dos créditos reais da tarefa
+        const baseQty = readNumeric(catalogProduct?.billing?.includedQuantity) || readNumeric(catalogProduct?.deliveryQuantity);
+        const origCredits = Number(catalogProduct?.credits?.original || 0);
+        const addCredits = Number(catalogProduct?.credits?.additional || 0);
+        const step = readNumeric(catalogProduct?.billing?.step) || 1;
+        if (baseQty && origCredits > 0 && addCredits > 0 && baseTaskCredits > origCredits + 0.001) {
+            const extraSteps = Math.round((baseTaskCredits - origCredits) / addCredits);
+            const derived = baseQty + Math.max(0, extraSteps) * step;
+            if (derived > 1 && derived <= 100) return derived;
+        }
+
+        // 4. Fallback para a quantidade base do catálogo
+        return baseQty && baseQty > 1 ? baseQty : undefined;
+    }, [taskPresentation.structure, task.briefing, task.name, liveDemand?.briefing, liveDemand?.description, catalogProduct, baseTaskCredits]);
+
     const taskItemCount = getAllyoTaskItemCount(presentationTask, taskPresentation, catalogStructuredQuantity);
     const isClientView = permissionsLoaded && !canManageTask && (viewerCategory === 'CLIENTE' || viewerCategory === null);
     const filteredCreativeDirection = (Array.isArray(task.briefing?.creativeDirection) ? task.briefing.creativeDirection : [])
@@ -298,9 +356,6 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
         : (deliveryProfile?.sourceLabel || taskPresentation.editable);
     const clientChannelLabel = (task.briefing as any)?.channels ? String((task.briefing as any).channels).trim() : '';
     const clientDimensionLabel = (task.briefing as any)?.dimensions ? String((task.briefing as any).dimensions).trim() : '';
-    const taskBoosterUnits = Number(task.boosterUnits || 0);
-    const taskBoosterCredits = Number(task.boosterCredits || taskBoosterUnits || 0);
-    const baseTaskCredits = taskBoosterCredits > 0 ? Math.max(0.01, Number((task.credits - taskBoosterCredits).toFixed(2))) : task.credits;
 
     const briefing = task.briefing
         ? [
