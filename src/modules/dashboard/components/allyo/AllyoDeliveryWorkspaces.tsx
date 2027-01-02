@@ -1,20 +1,25 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
     ArrowDown,
     ArrowUp,
+    BookOpen,
     CheckCircle2,
+    ChevronDown,
     Clock3,
     Copy,
     Download,
+    ExternalLink,
     FileText,
     Image as ImageIcon,
     LayoutTemplate,
+    Link2,
     Loader2,
     Lock,
     MessageSquare,
     Monitor,
     Plus,
     Presentation,
+    RotateCcw,
     Smartphone,
     Trash2,
     Upload,
@@ -51,8 +56,37 @@ export const deliverableCopy = Object.fromEntries(Object.entries(ALLYO_TASK_PRES
     helper: definition.creativeHelper,
 }])) as Record<DeliverableKind, { type: string; count: string; approval: string; editable: string; software: string; next: string; helper: string }>;
 
-export const DeliveryWorkspace = ({ kind, task, itemCountOverride, approvalLabel, sourceLabel }: { kind: DeliverableKind; task: AllyoTask; itemCountOverride?: number; approvalLabel?: string; sourceLabel?: string }) => {
+export interface PrerequisiteCopySource {
+    taskTitle: string;
+    content: string;
+    approved?: boolean;
+}
+
+export const DeliveryWorkspace = ({
+    kind,
+    task,
+    itemCountOverride,
+    approvalLabel,
+    sourceLabel,
+    prerequisiteCopy,
+}: {
+    kind: DeliverableKind;
+    task: AllyoTask;
+    itemCountOverride?: number;
+    approvalLabel?: string;
+    sourceLabel?: string;
+    prerequisiteCopy?: PrerequisiteCopySource | null;
+}) => {
     if (kind === 'carousel') return <CarouselWorkspace task={task} itemCountOverride={itemCountOverride} />;
+    if (kind === 'storyboard') {
+        return (
+            <StoryboardWorkspace
+                task={task}
+                itemCountOverride={itemCountOverride}
+                prerequisiteCopy={prerequisiteCopy}
+            />
+        );
+    }
     return <StructuredWorkspace task={task} itemCountOverride={itemCountOverride} approvalLabel={approvalLabel} sourceLabel={sourceLabel} />;
 };
 
@@ -147,50 +181,227 @@ interface StoryboardScene {
     locution: string;
     lettering: string;
     action: string;
+    referenceLinks: string[];
     notes: string;
     preview?: string;
 }
 
-const initialScenes: StoryboardScene[] = [
-    { id: '1', title: 'Abertura', duration: '06s', locution: 'Todos os dias, empresas enfrentam o desafio de conectar pessoas e resultados.', lettering: 'Pessoas. Processos. Resultados.', action: 'Montagem rápida com profissionais em diferentes rotinas de trabalho.', notes: 'Ritmo dinâmico. Usar cortes secos acompanhando a trilha.' },
-    { id: '2', title: 'O desafio', duration: '08s', locution: 'Enquanto o trabalho muda, a comunicação precisa acompanhar esse movimento.', lettering: 'O trabalho mudou.', action: 'Personagem diante do computador; elementos gráficos surgem ao redor.', notes: 'Movimento sutil de câmera e entrada lateral dos cards.' },
-    { id: '3', title: 'A solução', duration: '10s', locution: 'Com a plataforma, todas as etapas ficam conectadas em um único fluxo.', lettering: 'Tudo conectado.', action: 'Interface do produto assume o centro e os módulos se conectam.', notes: 'Usar gravação do produto fornecida nas referências.' },
-    { id: '4', title: 'Encerramento', duration: '05s', locution: 'Simplifique o trabalho e amplie o impacto.', lettering: 'Vamos juntos?', action: 'Logo, assinatura e CTA centralizados.', notes: 'Finalizar com dois segundos de respiro para leitura.' },
-];
+const htmlToScriptLines = (raw: string): string[] => {
+    if (!raw) return [];
+    const text = raw
+        .replace(/<\s*br\s*\/?>/gi, '\n')
+        .replace(/<\/\s*(?:p|div|li|h[1-6]|tr|blockquote)\s*>/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;/gi, "'");
+    return text
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+};
 
-const StoryboardWorkspace = () => {
-    const [scenes, setScenes] = useState(initialScenes);
+const SCENE_HEADER_REGEX = /^(?:cena|scene|quadro|take|bloco|slide)\s*0*(\d{1,3})\s*(?:[:\-–—.]\s*(.*))?$/i;
+
+const buildInitialStoryboardScenes = (
+    targetCount: number,
+    prerequisiteCopy?: PrerequisiteCopySource | null,
+): StoryboardScene[] => {
+    const safeCount = Math.max(1, Math.min(100, targetCount || 1));
+    const parsedByIndex = new Map<number, { title?: string; body: string[] }>();
+
+    if (prerequisiteCopy?.content) {
+        const lines = htmlToScriptLines(prerequisiteCopy.content);
+        let currentIndex: number | null = null;
+        for (const line of lines) {
+            const match = line.match(SCENE_HEADER_REGEX);
+            if (match) {
+                const num = Number(match[1]);
+                if (Number.isInteger(num) && num >= 1 && num <= 100) {
+                    currentIndex = num - 1;
+                    const existing = parsedByIndex.get(currentIndex) || { body: [] };
+                    if (match[2]?.trim()) existing.title = match[2].trim();
+                    parsedByIndex.set(currentIndex, existing);
+                    continue;
+                }
+            }
+            if (currentIndex !== null) {
+                const existing = parsedByIndex.get(currentIndex) || { body: [] };
+                existing.body.push(line);
+                parsedByIndex.set(currentIndex, existing);
+            }
+        }
+    }
+
+    const total = Math.max(safeCount, parsedByIndex.size > 0 ? Math.max(...Array.from(parsedByIndex.keys())) + 1 : 0);
+    return Array.from({ length: total }, (_, index) => {
+        const parsed = parsedByIndex.get(index);
+        return {
+            id: `scene-${index + 1}`,
+            title: parsed?.title || `Cena ${index + 1}`,
+            duration: '05s',
+            locution: parsed?.body.join('\n') || '',
+            lettering: '',
+            action: '',
+            referenceLinks: [],
+            notes: '',
+        };
+    });
+};
+
+const StoryboardWorkspace = ({
+    task,
+    itemCountOverride,
+    prerequisiteCopy,
+}: {
+    task: AllyoTask;
+    itemCountOverride?: number;
+    prerequisiteCopy?: PrerequisiteCopySource | null;
+}) => {
+    const targetCount = getAllyoTaskItemCount(task, getAllyoTaskPresentation(task), itemCountOverride);
+    const draftKey = `allyo-storyboard-draft-${task.id}`;
+
+    const [scenes, setScenes] = useState<StoryboardScene[]>(() => {
+        try {
+            const saved = localStorage.getItem(draftKey);
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    return parsed.map((item: any, idx: number) => ({
+                        id: String(item.id || `scene-${idx + 1}`),
+                        title: String(item.title || `Cena ${idx + 1}`),
+                        duration: String(item.duration || '05s'),
+                        locution: String(item.locution || ''),
+                        lettering: String(item.lettering || ''),
+                        action: String(item.action || ''),
+                        referenceLinks: Array.isArray(item.referenceLinks) ? item.referenceLinks.map(String) : [],
+                        notes: String(item.notes || ''),
+                        preview: typeof item.preview === 'string' && !item.preview.startsWith('blob:') ? item.preview : undefined,
+                    }));
+                }
+            }
+        } catch {}
+        return buildInitialStoryboardScenes(targetCount, prerequisiteCopy);
+    });
+
     const [active, setActive] = useState(0);
+    const [linkDraft, setLinkDraft] = useState('');
+    const [scriptExpanded, setScriptExpanded] = useState(false);
     const bulkInput = useRef<HTMLInputElement>(null);
     const frameInput = useRef<HTMLInputElement>(null);
-    const scene = scenes[active];
+    const hydratedKeyRef = useRef<string>('');
 
-    const updateScene = (key: keyof StoryboardScene, value: string) => setScenes((current) => current.map((item, index) => index === active ? { ...item, [key]: value } : item));
+    // Re-hidrata quando o roteiro ou a contagem real terminar de carregar (se o usuário ainda não editou)
+    useEffect(() => {
+        const signature = `${task.id}:${targetCount}:${prerequisiteCopy?.content?.length || 0}`;
+        if (hydratedKeyRef.current === signature) return;
+        hydratedKeyRef.current = signature;
+        try {
+            if (localStorage.getItem(draftKey)) return;
+        } catch {}
+        setScenes(buildInitialStoryboardScenes(targetCount, prerequisiteCopy));
+        setActive(0);
+    }, [task.id, targetCount, prerequisiteCopy, draftKey]);
+
+    // Salva rascunho automaticamente no navegador (sem URLs blob temporárias)
+    useEffect(() => {
+        try {
+            const serializable = scenes.map((s) => ({
+                ...s,
+                preview: s.preview && s.preview.startsWith('blob:') ? undefined : s.preview,
+            }));
+            localStorage.setItem(draftKey, JSON.stringify(serializable));
+        } catch {}
+    }, [scenes, draftKey]);
+
+    const safeActive = Math.min(active, Math.max(0, scenes.length - 1));
+    const scene = scenes[safeActive] || scenes[0];
+    const scriptPlainLines = useMemo(
+        () => (prerequisiteCopy?.content ? htmlToScriptLines(prerequisiteCopy.content) : []),
+        [prerequisiteCopy?.content],
+    );
+
+    const updateScene = <K extends keyof StoryboardScene>(key: K, value: StoryboardScene[K]) => {
+        setScenes((current) => current.map((item, index) => (index === safeActive ? { ...item, [key]: value } : item)));
+    };
+
     const addScene = () => {
-        const next = { id: String(scenes.length + 1), title: `Nova cena`, duration: '05s', locution: '', lettering: '', action: '', notes: '' };
+        const next: StoryboardScene = {
+            id: `scene-${Date.now()}`,
+            title: `Cena ${scenes.length + 1}`,
+            duration: '05s',
+            locution: '',
+            lettering: '',
+            action: '',
+            referenceLinks: [],
+            notes: '',
+        };
         setScenes((current) => [...current, next]);
         setActive(scenes.length);
     };
+
     const duplicateScene = () => {
-        const duplicate = { ...scene, id: String(Date.now()), title: `${scene.title} (cópia)` };
-        setScenes((current) => [...current.slice(0, active + 1), duplicate, ...current.slice(active + 1)]);
-        setActive(active + 1);
+        if (!scene) return;
+        const duplicate: StoryboardScene = {
+            ...scene,
+            id: `scene-${Date.now()}`,
+            title: `${scene.title} (cópia)`,
+            referenceLinks: [...scene.referenceLinks],
+        };
+        setScenes((current) => [...current.slice(0, safeActive + 1), duplicate, ...current.slice(safeActive + 1)]);
+        setActive(safeActive + 1);
     };
+
     const removeScene = () => {
-        if (scenes.length === 1) return;
-        setScenes((current) => current.filter((_, index) => index !== active));
-        setActive(Math.max(0, active - 1));
+        if (scenes.length <= 1) return;
+        setScenes((current) => current.filter((_, index) => index !== safeActive));
+        setActive(Math.max(0, safeActive - 1));
     };
+
     const moveScene = (direction: -1 | 1) => {
-        const target = active + direction;
+        const target = safeActive + direction;
         if (target < 0 || target >= scenes.length) return;
         setScenes((current) => {
             const next = [...current];
-            [next[active], next[target]] = [next[target], next[active]];
+            [next[safeActive], next[target]] = [next[target], next[safeActive]];
             return next;
         });
         setActive(target);
     };
+
+    const addReferenceLink = () => {
+        const raw = linkDraft.trim();
+        if (!raw || !scene) return;
+        const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+        if (!scene.referenceLinks.includes(normalized)) {
+            updateScene('referenceLinks', [...scene.referenceLinks, normalized]);
+        }
+        setLinkDraft('');
+    };
+
+    const removeReferenceLink = (url: string) => {
+        if (!scene) return;
+        updateScene('referenceLinks', scene.referenceLinks.filter((item) => item !== url));
+    };
+
+    const reimportFromScript = () => {
+        if (!prerequisiteCopy?.content) return;
+        const fresh = buildInitialStoryboardScenes(targetCount, prerequisiteCopy);
+        setScenes((current) =>
+            fresh.map((item, idx) => ({
+                ...item,
+                preview: current[idx]?.preview,
+                referenceLinks: current[idx]?.referenceLinks || [],
+                action: current[idx]?.action || '',
+                lettering: current[idx]?.lettering || '',
+                notes: current[idx]?.notes || '',
+            })),
+        );
+    };
+
     const addFrames = (files: FileList | null, replaceCurrent = false) => {
         if (!files?.length) return;
         const incoming = Array.from(files);
@@ -198,39 +409,203 @@ const StoryboardWorkspace = () => {
             updateScene('preview', URL.createObjectURL(incoming[0]));
             return;
         }
-        const created = incoming.map((file, index) => ({ id: `${Date.now()}-${index}`, title: file.name.replace(/\.[^.]+$/, ''), duration: '05s', locution: '', lettering: '', action: '', notes: '', preview: URL.createObjectURL(file) }));
-        setScenes((current) => [...current, ...created]);
-        setActive(scenes.length);
-    };
-    const generatePdf = () => {
-        const pages = scenes.map((item, index) => `<section><header>Cena ${index + 1} · ${escapeHtml(item.title)} <small>${escapeHtml(item.duration)}</small></header>${item.preview ? `<img src="${item.preview}" alt="Cena ${index + 1}">` : '<div class="placeholder">Frame da cena</div>'}<div class="grid"><p><b>Locução</b>${escapeHtml(item.locution) || '—'}</p><p><b>Lettering</b>${escapeHtml(item.lettering) || '—'}</p><p><b>Ação e movimento</b>${escapeHtml(item.action) || '—'}</p><p><b>Observações</b>${escapeHtml(item.notes) || '—'}</p></div></section>`).join('');
-        const html = `<!doctype html><html><head><title>Storyboard Allyo</title><style>body{font-family:Arial,sans-serif;color:#171717;margin:32px}h1{font-size:24px}section{page-break-inside:avoid;margin:28px 0;border:1px solid #ddd;border-radius:12px;overflow:hidden}header{padding:14px 18px;background:#172019;color:#fff;font-weight:bold}small{float:right;color:#d0f08e}img,.placeholder{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#f2f3ef}.placeholder{display:grid;place-items:center;color:#999}.grid{display:grid;grid-template-columns:1fr 1fr}.grid p{min-height:80px;margin:0;padding:16px;border-top:1px solid #ddd}.grid p:nth-child(odd){border-right:1px solid #ddd}b{display:block;font-size:11px;text-transform:uppercase;color:#888;margin-bottom:8px}@media print{body{margin:12mm}section{page-break-inside:avoid}}</style></head><body><h1>Storyboard · ${scenes.length} cenas</h1>${pages}</body></html>`;
-        const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-        const preview = window.open(url, '_blank');
-        if (preview) preview.onload = () => { preview.focus(); preview.print(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+        setScenes((current) => {
+            const next = [...current];
+            incoming.forEach((file, idx) => {
+                const url = URL.createObjectURL(file);
+                const emptyIdx = next.findIndex((item) => !item.preview);
+                if (emptyIdx !== -1) {
+                    next[emptyIdx] = { ...next[emptyIdx], preview: url };
+                } else {
+                    next.push({
+                        id: `scene-${Date.now()}-${idx}`,
+                        title: file.name.replace(/\.[^.]+$/, '') || `Cena ${next.length + 1}`,
+                        duration: '05s',
+                        locution: '',
+                        lettering: '',
+                        action: '',
+                        referenceLinks: [],
+                        notes: '',
+                        preview: url,
+                    });
+                }
+            });
+            return next;
+        });
     };
 
+    const generatePdf = () => {
+        const pages = scenes
+            .map((item, index) => {
+                const refsHtml = item.referenceLinks.length > 0
+                    ? item.referenceLinks.map((link) => `<a href="${escapeHtml(link)}" target="_blank">${escapeHtml(link)}</a>`).join('<br/>')
+                    : '—';
+                return `<section><header>Cena ${index + 1} · ${escapeHtml(item.title)} <small>${escapeHtml(item.duration)}</small></header>${item.preview ? `<img src="${item.preview}" alt="Cena ${index + 1}">` : '<div class="placeholder">Frame da cena</div>'}<div class="grid"><p><b>Locução / Copy</b>${escapeHtml(item.locution).replace(/\n/g, '<br/>') || '—'}</p><p><b>Lettering</b>${escapeHtml(item.lettering).replace(/\n/g, '<br/>') || '—'}</p><p><b>Diretriz visual / Ação e movimento</b>${escapeHtml(item.action).replace(/\n/g, '<br/>') || '—'}</p><p><b>Links de banco de mídia e referências</b>${refsHtml}</p></div>${item.notes ? `<div class="notes"><b>Observações</b>${escapeHtml(item.notes).replace(/\n/g, '<br/>')}</div>` : ''}</section>`;
+            })
+            .join('');
+        const html = `<!doctype html><html><head><title>Storyboard · ${escapeHtml(task.projectName || task.name)}</title><style>body{font-family:Arial,sans-serif;color:#171717;margin:28px}h1{font-size:22px;margin-bottom:4px}p.sub{color:#666;font-size:13px;margin:0 0 20px}section{page-break-inside:avoid;margin:24px 0;border:1px solid #ddd;border-radius:12px;overflow:hidden}header{padding:12px 16px;background:#172019;color:#fff;font-weight:bold;font-size:14px}small{float:right;color:#d0f08e}img,.placeholder{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#f2f3ef}.placeholder{display:grid;place-items:center;color:#999;font-size:13px}.grid{display:grid;grid-template-columns:1fr 1fr}.grid p{min-height:68px;margin:0;padding:14px;border-top:1px solid #ddd;font-size:12.5px;line-height:1.45}.grid p:nth-child(odd){border-right:1px solid #ddd}.notes{padding:12px 14px;border-top:1px solid #ddd;font-size:12px;background:#fafbf8}b{display:block;font-size:10px;text-transform:uppercase;color:#777;margin-bottom:6px}a{color:#2e5a34;word-break:break-all}@media print{body{margin:10mm}section{page-break-inside:avoid}}</style></head><body><h1>Storyboard · ${escapeHtml(task.projectName || task.name)}</h1><p class="sub">${scenes.length} cenas · ${sumDuration(scenes)} estimados</p>${pages}</body></html>`;
+        const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+        const preview = window.open(url, '_blank');
+        if (preview) {
+            preview.onload = () => {
+                preview.focus();
+                preview.print();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            };
+        }
+    };
+
+    if (!scene) return null;
+
     return (
-        <WorkspaceShell icon={<ImageIcon size={17} />} title="Storyboard · 1920 × 1080 px" subtitle="Monte as cenas na Allyo e gere o documento de aprovação sem precisar passar pelo PowerPoint.">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3 text-xs text-[#777]"><span className="flex items-center gap-1.5"><Clock3 size={14} /> {sumDuration(scenes)} estimados</span><span>{scenes.length} cenas</span></div>
-                <div className="flex flex-wrap gap-2"><button type="button" onClick={() => bulkInput.current?.click()} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#dedede] bg-white px-4 py-2 text-xs font-semibold transition hover:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-900"><Upload size={14} /> Importar frames</button><input ref={bulkInput} type="file" multiple accept="image/*" className="hidden" onChange={(event) => { addFrames(event.target.files); event.target.value = ''; }} /><button type="button" onClick={addScene} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#dedede] bg-white px-4 py-2 text-xs font-semibold transition hover:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-900"><Plus size={14} /> Nova cena</button><button type="button" onClick={generatePdf} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[#131f15] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#283d2b]"><Download size={14} /> Gerar PDF</button></div>
-            </div>
-            <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
-                {scenes.map((item, index) => <button key={item.id} type="button" onClick={() => setActive(index)} className={`min-w-[150px] rounded-[10px] border p-3 text-left transition ${index === active ? 'border-[#9db669] bg-[#f4f7ed] shadow-[0_0_0_2px_rgba(157,182,105,.12)] dark:bg-[#d0f08e]/10' : 'border-[#e5e5e5] hover:border-[#bdc9a4] dark:border-zinc-700'}`}><span className="flex items-center justify-between text-[11px] text-[#888]"><b>CENA {index + 1}</b><span>{item.duration}</span></span><span className="mt-2 block truncate text-[13px] font-semibold">{item.title}</span></button>)}
-            </div>
-            <div className={`grid overflow-hidden rounded-[14px] border ${ALLYO_BORDER} xl:grid-cols-[minmax(360px,1fr)_minmax(320px,.85fr)]`}>
-                <div className={`bg-[#f6f7f3] p-4 sm:p-6 xl:border-r ${ALLYO_BORDER} dark:bg-zinc-900/50`}>
-                    <div className="mb-3 flex items-center justify-between"><span className="text-[11px] font-bold uppercase tracking-[.08em] text-[#777]">Frame da cena {active + 1}</span><div className="flex gap-1"><IconAction label="Mover para cima" onClick={() => moveScene(-1)} disabled={active === 0}><ArrowUp size={14} /></IconAction><IconAction label="Mover para baixo" onClick={() => moveScene(1)} disabled={active === scenes.length - 1}><ArrowDown size={14} /></IconAction><IconAction label="Duplicar cena" onClick={duplicateScene}><Copy size={14} /></IconAction><IconAction label="Excluir cena" onClick={removeScene} disabled={scenes.length === 1}><Trash2 size={14} /></IconAction></div></div>
-                    <button type="button" onClick={() => frameInput.current?.click()} className="group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-[12px] border border-dashed border-[#bcc8a3] bg-white transition hover:border-[#8ca05f] dark:bg-zinc-950">{scene.preview ? <img src={scene.preview} alt={`Frame da cena ${active + 1}`} className="h-full w-full object-cover" /> : <span className="flex flex-col items-center gap-2 text-[13px] font-semibold text-[#7e8d60]"><ImageIcon size={27} /><span>Adicionar frame da cena</span><small className="text-xs font-normal text-[#888]">PNG ou JPG</small></span>}<span className="absolute inset-x-3 bottom-3 translate-y-2 rounded-full bg-black/70 px-3 py-2.5 text-[11px] font-semibold text-white opacity-0 backdrop-blur transition group-hover:translate-y-0 group-hover:opacity-100">Clique para substituir o frame</span></button>
-                    <input ref={frameInput} type="file" accept="image/*" className="hidden" onChange={(event) => { addFrames(event.target.files, true); event.target.value = ''; }} />
+        <WorkspaceShell
+            icon={<ImageIcon size={17} />}
+            title={`Storyboard · ${scenes.length} ${scenes.length === 1 ? 'cena' : 'cenas'}`}
+            subtitle="Monte as cenas direto na Allyo com frames, copy, diretrizes e links de banco de mídia — depois gere o PDF para aprovação."
+        >
+            {prerequisiteCopy && scriptPlainLines.length > 0 && (
+                <div className={`mb-4 overflow-hidden rounded-[12px] border bg-[#f8faf4] dark:bg-zinc-900/60 ${ALLYO_BORDER}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                        <button
+                            type="button"
+                            onClick={() => setScriptExpanded((prev) => !prev)}
+                            className="flex items-center gap-2 text-left text-xs font-semibold text-[#233220] dark:text-zinc-100"
+                        >
+                            <BookOpen size={14} className="text-[#72894c]" />
+                            <span>Roteiro da etapa anterior ({prerequisiteCopy.taskTitle})</span>
+                            {prerequisiteCopy.approved && (
+                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                                    Aprovado
+                                </span>
+                            )}
+                            <ChevronDown size={14} className={`text-[#777] transition-transform ${scriptExpanded ? 'rotate-180' : ''}`} />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={reimportFromScript}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-[#d6dec8] bg-white px-3 py-1 text-[11px] font-semibold text-[#5b6f35] transition hover:bg-[#f2f6ea] dark:border-zinc-700 dark:bg-zinc-900 dark:text-[#d0f08e]"
+                        >
+                            <RotateCcw size={12} /> Sincronizar cenas do roteiro
+                        </button>
+                    </div>
+                    {scriptExpanded && (
+                        <div className={`max-h-56 overflow-y-auto border-t bg-white px-4 py-3 text-xs leading-6 text-[#3a3f3a] whitespace-pre-wrap dark:bg-zinc-950 dark:text-zinc-300 ${ALLYO_BORDER}`}>
+                            {scriptPlainLines.join('\n')}
+                        </div>
+                    )}
                 </div>
+            )}
+
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 text-xs text-[#777]">
+                    <span className="flex items-center gap-1.5"><Clock3 size={14} /> {sumDuration(scenes)} estimados</span>
+                    <span>{scenes.length} {scenes.length === 1 ? 'cena' : 'cenas'}</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => bulkInput.current?.click()} className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[#dedede] bg-white px-3.5 py-2 text-xs font-semibold transition hover:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-900"><Upload size={13} /> Importar frames</button>
+                    <input ref={bulkInput} type="file" multiple accept="image/*" className="hidden" onChange={(event) => { addFrames(event.target.files); event.target.value = ''; }} />
+                    <button type="button" onClick={addScene} className="inline-flex min-h-9 items-center gap-2 rounded-full border border-[#dedede] bg-white px-3.5 py-2 text-xs font-semibold transition hover:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-900"><Plus size={13} /> Nova cena</button>
+                    <button type="button" onClick={generatePdf} className="inline-flex min-h-9 items-center gap-2 rounded-full bg-[#131f15] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#283d2b]"><Download size={13} /> Gerar PDF</button>
+                </div>
+            </div>
+
+            <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
+                {scenes.map((item, index) => (
+                    <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setActive(index)}
+                        className={`min-w-[144px] max-w-[170px] shrink-0 rounded-[10px] border p-2.5 text-left transition ${index === safeActive ? 'border-[#9db669] bg-[#f4f7ed] shadow-[0_0_0_2px_rgba(157,182,105,.12)] dark:bg-[#d0f08e]/10' : 'border-[#e5e5e5] hover:border-[#bdc9a4] dark:border-zinc-700'}`}
+                    >
+                        <span className="flex items-center justify-between text-[10px] text-[#888]">
+                            <b className="font-semibold">Cena {index + 1}</b>
+                            <span>{item.duration}</span>
+                        </span>
+                        <span className="mt-1.5 block truncate text-xs font-semibold">{item.title}</span>
+                        <span className="mt-1 block truncate text-[10px] text-[#8c928c]">
+                            {item.locution ? item.locution.slice(0, 36) : item.preview ? 'Frame anexado' : 'Em aberto'}
+                        </span>
+                    </button>
+                ))}
+            </div>
+
+            <div className={`grid overflow-hidden rounded-[14px] border ${ALLYO_BORDER} xl:grid-cols-[minmax(340px,1fr)_minmax(340px,.95fr)]`}>
+                <div className={`bg-[#f6f7f3] p-4 sm:p-6 xl:border-r ${ALLYO_BORDER} dark:bg-zinc-900/50`}>
+                    <div className="mb-3 flex items-center justify-between">
+                        <span className="text-xs font-semibold text-[#5e655c]">Frame da cena {safeActive + 1}</span>
+                        <div className="flex gap-1">
+                            <IconAction label="Mover para cima" onClick={() => moveScene(-1)} disabled={safeActive === 0}><ArrowUp size={14} /></IconAction>
+                            <IconAction label="Mover para baixo" onClick={() => moveScene(1)} disabled={safeActive === scenes.length - 1}><ArrowDown size={14} /></IconAction>
+                            <IconAction label="Duplicar cena" onClick={duplicateScene}><Copy size={14} /></IconAction>
+                            <IconAction label="Excluir cena" onClick={removeScene} disabled={scenes.length === 1}><Trash2 size={14} /></IconAction>
+                        </div>
+                    </div>
+                    <button type="button" onClick={() => frameInput.current?.click()} className="group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-[12px] border border-dashed border-[#bcc8a3] bg-white transition hover:border-[#8ca05f] dark:bg-zinc-950">
+                        {scene.preview ? (
+                            <img src={scene.preview} alt={`Frame da cena ${safeActive + 1}`} className="h-full w-full object-cover" />
+                        ) : (
+                            <span className="flex flex-col items-center gap-2 text-[13px] font-semibold text-[#7e8d60]">
+                                <ImageIcon size={27} />
+                                <span>Adicionar frame da cena</span>
+                                <small className="text-xs font-normal text-[#888]">PNG ou JPG (16:9)</small>
+                            </span>
+                        )}
+                        <span className="absolute inset-x-3 bottom-3 translate-y-2 rounded-full bg-black/70 px-3 py-2 text-[11px] font-semibold text-white opacity-0 backdrop-blur transition group-hover:translate-y-0 group-hover:opacity-100">
+                            Clique para substituir o frame
+                        </span>
+                    </button>
+                    <input ref={frameInput} type="file" accept="image/*" className="hidden" onChange={(event) => { addFrames(event.target.files, true); event.target.value = ''; }} />
+
+                    {/* Links de banco de vídeo / imagem / referências da cena */}
+                    <div className="mt-5">
+                        <span className="block text-[11px] font-semibold text-[#666] dark:text-zinc-400">
+                            Links de banco de mídia e referências da cena
+                        </span>
+                        <div className="mt-2 flex gap-2">
+                            <input
+                                value={linkDraft}
+                                onChange={(e) => setLinkDraft(e.target.value)}
+                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addReferenceLink(); } }}
+                                placeholder="Cole link do Envato, Artgrid, Shutterstock, Drive..."
+                                className="min-h-9 min-w-0 flex-1 rounded-[9px] border border-[#dfe2d8] bg-white px-3 text-xs outline-none transition focus:border-[#9db669] dark:border-zinc-700 dark:bg-zinc-950"
+                            />
+                            <button
+                                type="button"
+                                onClick={addReferenceLink}
+                                className="inline-flex min-h-9 items-center gap-1 rounded-[9px] border border-[#cfd8bf] bg-white px-3 text-xs font-semibold text-[#5b6f35] transition hover:bg-[#f2f6ea] dark:border-zinc-700 dark:bg-zinc-900 dark:text-[#d0f08e]"
+                            >
+                                <Plus size={13} /> Adicionar
+                            </button>
+                        </div>
+                        {scene.referenceLinks.length > 0 && (
+                            <div className="mt-2.5 space-y-1.5">
+                                {scene.referenceLinks.map((url) => (
+                                    <div key={url} className="flex items-center gap-2 rounded-lg border border-[#e3e6dc] bg-white px-2.5 py-1.5 text-xs dark:border-zinc-800 dark:bg-zinc-950">
+                                        <Link2 size={13} className="shrink-0 text-[#72894c]" />
+                                        <a href={url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-[#2c4a2b] hover:underline dark:text-[#d0f08e]">
+                                            {url}
+                                        </a>
+                                        <a href={url} target="_blank" rel="noreferrer" className="text-[#888] hover:text-black dark:hover:text-white" aria-label="Abrir link">
+                                            <ExternalLink size={12} />
+                                        </a>
+                                        <button type="button" onClick={() => removeReferenceLink(url)} className="text-[#999] hover:text-red-500" aria-label="Remover link">
+                                            <X size={13} />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
+
                 <div className="space-y-4 p-4 sm:p-6">
-                    <EditableField label="Nome da cena" value={scene.title} onChange={(value) => updateScene('title', value)} compact />
-                    <EditableField label="Duração" value={scene.duration} onChange={(value) => updateScene('duration', value)} compact />
-                    <EditableField label="Locução" value={scene.locution} onChange={(value) => updateScene('locution', value)} />
-                    <EditableField label="Lettering" value={scene.lettering} onChange={(value) => updateScene('lettering', value)} />
-                    <EditableField label="Ação e movimento" value={scene.action} onChange={(value) => updateScene('action', value)} />
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_110px]">
+                        <EditableField label="Nome da cena" value={scene.title} onChange={(value) => updateScene('title', value)} compact />
+                        <EditableField label="Duração" value={scene.duration} onChange={(value) => updateScene('duration', value)} compact />
+                    </div>
+                    <EditableField label="Locução / Copy" value={scene.locution} onChange={(value) => updateScene('locution', value)} />
+                    <EditableField label="Lettering (texto em tela)" value={scene.lettering} onChange={(value) => updateScene('lettering', value)} />
+                    <EditableField label="Diretriz visual / Ação e movimento" value={scene.action} onChange={(value) => updateScene('action', value)} />
                     <EditableField label="Observações" value={scene.notes} onChange={(value) => updateScene('notes', value)} />
                 </div>
             </div>

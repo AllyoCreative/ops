@@ -279,6 +279,35 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
     const hasClientAnnotations = totalComments > 0 || totalAnnotations > 0;
     const deliverableKind = getDeliverableKind(presentationTask);
     const taskPresentation = getAllyoTaskPresentation(presentationTask);
+
+    // Puxa o roteiro/copy entregue na tarefa anterior da stack (ex.: Roteiro para vídeo -> Storyboard)
+    const prerequisiteCopy = useMemo(() => {
+        if (!liveDemand || !Array.isArray(liveDemand.designs) || liveDemand.designs.length === 0) return null;
+        const depIds = new Set(Array.isArray(task.dependsOn) ? task.dependsOn : []);
+        const candidateTasks = (liveDemand.tasksList || []).filter(
+            (t) =>
+                t.id !== task.id &&
+                (depIds.has(t.id) || /roteiro|copy|redac|texto/i.test(`${t.title || ''} ${t.team || ''}`)),
+        );
+        for (const depTask of candidateTasks) {
+            const matching = liveDemand.designs
+                .filter((d) => (d.taskId === depTask.id || (depTask.publicId && d.taskId === depTask.publicId)) && Boolean(d.textContent))
+                .sort((a, b) => {
+                    if (Boolean(b.approved) !== Boolean(a.approved)) return b.approved ? 1 : -1;
+                    const vB = Number(String(b.version || '').match(/\d+/)?.[0]) || 0;
+                    const vA = Number(String(a.version || '').match(/\d+/)?.[0]) || 0;
+                    return vB - vA;
+                });
+            if (matching[0]?.textContent) {
+                return {
+                    taskTitle: depTask.title || 'Roteiro',
+                    content: matching[0].textContent,
+                    approved: Boolean(matching[0].approved || depTask.status === 'Concluída'),
+                };
+            }
+        }
+        return null;
+    }, [liveDemand, task.dependsOn, task.id]);
     const requestCopy = deliverableCopy[deliverableKind] || deliverableCopy.social;
     const taskBoosterUnits = Number(task.boosterUnits || 0);
     const taskBoosterCredits = Number(task.boosterCredits || taskBoosterUnits || 0);
@@ -1112,7 +1141,7 @@ const AllyoTaskDetailViewInner = ({ userName }: { userName?: string }) => {
                             sourceAccept={deliveryProfile?.sourceAccept}
                             allowSourceLink={deliveryProfile?.allowSourceLink ?? true}
                           />
-                        : <DeliveryWorkspace kind={deliverableKind} task={presentationTask} itemCountOverride={catalogStructuredQuantity} approvalLabel={deliveryProfile?.approvalLabel} sourceLabel={deliveryProfile?.sourceLabel} />)}
+                        : <DeliveryWorkspace kind={deliverableKind} task={presentationTask} itemCountOverride={catalogStructuredQuantity} approvalLabel={deliveryProfile?.approvalLabel} sourceLabel={deliveryProfile?.sourceLabel} prerequisiteCopy={prerequisiteCopy} />)}
                     {permissionsLoaded && !isClientView && !isMultiDeliverable && !isCopyDeliverable && (
                         <VersionBundle
                             kind={deliverableKind}
